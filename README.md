@@ -643,7 +643,7 @@ instead, with `ANTHROPIC_API_KEY` set; that one costs tokens.
 | `configure(provider:, max_calls: 6, **provider_options)`, or `llm:` instead of `provider:` and its options | Sets up the gem. See [Configuration](#configuration). |
 | `agent(keep: false)` | A new `Agent` with the configured adapter and the current tools. |
 | `narrate { ... }` | A `Trace::Narration` of every question asked in the block: `subjects` (the traces), `value`, `duration`, `total(:tokens)`, `total(:cost)`, `to_s`. Made by the script, after `require "tiny_agent/storytelling"`. |
-| `Storytelling.configure(TinyAgent::Trace, pricing: nil, log: false, logger: nil, file: nil, keep_for: nil, recorders: [])` | How questions are priced, logged and saved; from the storytelling gem, once the script is required. `TinyAgent::Trace.settings[:pricing]` reads the price back. |
+| `Storytelling.configure(TinyAgent::Trace, pricing: nil, log: false, logger: nil, file: nil, keep_for: nil, recorders: [])` | How questions are priced, logged and saved; from the storytelling gem, once the script is required. `TinyAgent::Trace.settings[:pricing]` reads the price back; a trace's cost uses the price configured when it is read. |
 | `tools_module` | The `Tools` module, or `nil` when the app has none. |
 | `TOOLS_MODULE` | `:Tools`, the name of that module. |
 
@@ -689,7 +689,7 @@ Every message in a history is one of three hashes:
 
 | Class | Methods |
 |---|---|
-| `Trace` | A `Storytelling::Chronicle`, which gives `started_at`, `finished_at`, `status`, `error`, `steps` (each a `Storytelling::Call`), `value`, `duration`, `ok?`, `story`, `to_h` and `Trace.from_h(hash)`. Made by the script, with `question`, `history_size`, `pricing` (a hash), `input_tokens`, `output_tokens`, `tokens`, `cost`. |
+| `Trace` | A `Storytelling::Chronicle`, which gives `started_at`, `finished_at`, `status`, `error`, `steps` (each a `Storytelling::Call`), `value`, `duration`, `ok?`, `story`, `to_h` and `Trace.from_h(hash)`. Made by the script, with `question`, `history_size`, `input_tokens`, `output_tokens`, `tokens` (readers of its totals), and `cost`, from the configured `pricing`. |
 | `lib/tiny_agent/storytelling.rb` | The script, the only file that knows storytelling: it makes `Trace` and `Trace::Narration`, tells `trace.story`, and records each trace. |
 | `Trace::Narration` | A `Storytelling::Narration` of traces, made by the script: `subjects`, `value`, `duration`, `total(name)`, `to_s`; its summary is in `storytelling.en.yml`. |
 
@@ -770,12 +770,12 @@ The telling is in one script, `lib/tiny_agent/storytelling.rb`:
 ```ruby
 Storytelling.tell TinyAgent::Agent::Run do
   record "TinyAgent::Trace" do
-    fields :question, history_size: 0, pricing: nil
-    def cost = ...  # tokens times the configured prices
+    fields :question, history_size: 0
+    def cost = ...  # tokens times settings[:pricing], from Storytelling.configure
   end
 
   story :call, reader: :trace, clock: :clock,
-    with: -> { {question: @messages.last[:text], history_size: @messages.size - 1, pricing: TinyAgent::Trace.settings[:pricing]} }
+    with: -> { {question: @messages.last[:text], history_size: @messages.size - 1} }
 
   step :run_tool, by: :error         # its lines too, by whether the tool failed
 

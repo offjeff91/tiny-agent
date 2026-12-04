@@ -2,11 +2,13 @@ require "test_helper"
 
 class StoryTest < Minitest::Test
   include MessageHelpers
+  include ResetTinyAgent
 
   def usage(input, output) = TinyAgent::Usage.new(input_tokens: input, output_tokens: output)
 
   def trace(history_size: 0, pricing: {input_per_million: 3.0, output_per_million: 15.0})
-    TinyAgent::Trace.new(question: "How much did I spend on rent?", started_at: Time.utc(2026, 12, 4, 10), history_size:, pricing:)
+    Storytelling.configure(TinyAgent::Trace, pricing:)
+    TinyAgent::Trace.new(question: "How much did I spend on rent?", started_at: Time.utc(2026, 12, 4, 10), history_size:)
   end
 
   def rent_call = TinyAgent::ToolCall.new(id: "toolu_1", name: "get_category_total", input: {category_id: 3})
