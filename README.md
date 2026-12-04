@@ -83,12 +83,12 @@ gem, and loads only when you require it:
 ```ruby
 require "tiny_agent/storytelling"
 
-TinyAgent::Telling.configure(
+Storytelling.configure(TinyAgent::Trace,
   pricing: {input_per_million: 3.0, output_per_million: 15.0}, # default: none, no costs
   log: true,                          # default: false
   logger: Logger.new($stdout),        # default: $stdout; Rails.logger in Rails
-  traces: "log/tiny_agent.jsonl",     # default: none, nothing saved
-  keep_traces_for: 7,                 # default: none, keep every trace
+  file: "log/tiny_agent.jsonl",       # default: none, nothing saved
+  keep_for: 7,                        # default: none, keep every trace
   recorders: []                       # default: []
 )
 ```
@@ -104,12 +104,12 @@ Without that require, the agent answers the same and tells nothing: no
 | `max_tokens` | `16_000` | the Anthropic adapter | The most tokens one reply may use. A reply that hits it ends the question as `:truncated`. |
 | `max_calls` | `6` | `Agent::Run` | The most model calls for one question. A question that needs more ends as `:turn_limit`. |
 | `llm` | none | `TinyAgent.configure` | An adapter already built, used instead of `provider`. Meant for tests. Only `max_calls` may go with it. |
-| `pricing` (Telling) | none | `Trace#cost` | What you pay per million input and output tokens. Without it, traces have no cost. |
-| `log` (Telling) | `false` | `Recorders::Log` | `true` writes the [story](#seeing-what-happened) of each question to `logger`. |
-| `logger` (Telling) | `Logger.new($stdout)`; `Rails.logger` in Rails | `Recorders::Log` | Where `log` writes. |
-| `traces` (Telling) | none | `Recorders::JsonLines` | A file to save every trace in, one JSON line each. |
-| `keep_traces_for` (Telling) | none | `Recorders::JsonLines` | Days to keep saved traces. Older ones are deleted on the next save. Needs `traces`. |
-| `recorders` (Telling) | `[]` | the script, when each question ends | More recorders: any objects with `record(trace)`. |
+| `pricing` (Storytelling) | none | `Trace#cost` | What you pay per million input and output tokens. Without it, traces have no cost. |
+| `log` (Storytelling) | `false` | `Recorders::Log` | `true` writes the [story](#seeing-what-happened) of each question to `logger`. |
+| `logger` (Storytelling) | `Logger.new($stdout)`; `Rails.logger` in Rails | `Recorders::Log` | Where `log` writes. |
+| `file` (Storytelling) | none | `Recorders::JsonLines` | A file to save every trace in, one JSON line each. |
+| `keep_for` (Storytelling) | none | `Recorders::JsonLines` | Days to keep saved traces. Older ones are deleted on the next save. Needs `file`. |
+| `recorders` (Storytelling) | `[]` | the script, when each question ends | More recorders: any objects with `record(trace)`. |
 
 `configure` keeps `max_calls` for itself and passes every
 other key to the adapter, so a key the adapter does not take, such as a typo, raises an
@@ -127,7 +127,7 @@ not start, rather than failing on its first question.
 | `TinyAgent::Providers::UnknownProvider` | `provider` is missing or not `anthropic` | `unknown provider "openai"; available: anthropic` |
 | `ArgumentError` | A key no one takes, or `model` missing | `unknown keyword: :temprature`, `missing keyword: :model` |
 | `ArgumentError` | `llm:` together with `provider` or its settings | `llm: replaces the provider settings; remove provider, model` |
-| `ArgumentError` | `keep_traces_for` without `traces` | `keep_traces_for: needs traces: to know which file to clean` |
+| `ArgumentError` | `keep_for` without `file` | `keep_for: needs file: to know which file to clean` |
 
 And one later: `TinyAgent.agent` before `configure` raises `TinyAgent::NotConfigured` (`call TinyAgent.configure first`).
 
@@ -322,18 +322,18 @@ is heard before the error goes on.
 Each finished trace goes to the configured **recorders**, also when the
 question raised. A recorder is any object with `record(trace)`. The three
 below come from `Storytelling::Recorders`, which work for any subject;
-`TinyAgent::Telling.configure` sets them up for traces:
+`Storytelling.configure(TinyAgent::Trace, ...)` sets them up for traces:
 
 | Recorder | Turned on by | What it does |
 |---|---|---|
 | `Storytelling::Recorders::Log` | `log: true` | Writes each story to `logger`, tagged `[tiny_agent]`: `info` when the question ended `:ok`, `warn` otherwise. The verbose mode. |
-| `Storytelling::Recorders::JsonLines` | `traces: "log/tiny_agent.jsonl"` | Saves each trace as one line of JSON, `{"recorded_at": ..., "record": trace.to_h}`. With `keep_traces_for: 7`, each save deletes the lines recorded more than 7 days ago. |
+| `Storytelling::Recorders::JsonLines` | `file: "log/tiny_agent.jsonl"` | Saves each trace as one line of JSON, `{"recorded_at": ..., "record": trace.to_h}`. With `keep_for: 7`, each save deletes the lines recorded more than 7 days ago. |
 | `Storytelling::Recorders::Memory` | `recorders: [memory]` | Keeps the last 100 traces in memory (`limit:` to change), for the console and tests. |
 
 ```ruby
 memory = Storytelling::Recorders::Memory.new
-TinyAgent::Telling.configure(pricing: {input_per_million: 3.0, output_per_million: 15.0},
-  log: true, traces: "log/tiny_agent.jsonl", keep_traces_for: 7, recorders: [memory])
+Storytelling.configure(TinyAgent::Trace, pricing: {input_per_million: 3.0, output_per_million: 15.0},
+  log: true, file: "log/tiny_agent.jsonl", keep_for: 7, recorders: [memory])
 
 TinyAgent.agent.ask("What is my balance?") # the story is logged and the trace saved
 memory.last.cost                            # => 0.004629
@@ -407,8 +407,8 @@ shared:
       input_per_million: 3.0
       output_per_million: 15.0
     log: true
-    traces: log/tiny_agent.jsonl
-    keep_traces_for: 7
+    file: log/tiny_agent.jsonl
+    keep_for: 7
 
 test:
   api_key: not-used-in-tests
@@ -418,7 +418,7 @@ test:
 
 The keys are those of [`configure`](#configuration), with the same defaults,
 so only `provider` and `model` are required; those under `telling:` go to
-`TinyAgent::Telling.configure`. Without a `telling:` section, nothing is
+`Storytelling.configure(TinyAgent::Trace, ...)`. Without a `telling:` section, nothing is
 told. Rails' `config_for` merges
 `shared` into the current environment's section. Notes:
 
@@ -427,7 +427,7 @@ told. Rails' `config_for` merges
 - **Credentials.** To read the key from Rails credentials:
   `api_key: <%= Rails.application.credentials.dig(:anthropic, :api_key) %>`.
 - **Traces.** `log: true` writes the stories to `Rails.logger`, so they
-  appear in `log/development.log`. A `traces` path is relative to the app's
+  appear in `log/development.log`. A `file` path is relative to the app's
   root. Turning `log` off in tests keeps the test log short.
 - **No file, no setup.** Without `config/tiny_agent.yml` the gem does
   nothing at boot, and the app calls `TinyAgent.configure` itself.
@@ -442,8 +442,8 @@ after each code reload in development):
 2. Calls `TinyAgent.configure(**Rails.application.config_for(:tiny_agent))`,
    without the `telling:` section.
 3. With a `telling:` section, requires `tiny_agent/storytelling` and calls
-   `TinyAgent::Telling.configure(logger: Rails.logger, **telling)`, with
-   `traces` made relative to the app's root and each name in `recorders`
+   `Storytelling.configure(TinyAgent::Trace, logger: Rails.logger, **telling)`, with
+   `file` made relative to the app's root and each name in `recorders`
    turned into its class.
 4. Eager loads the `Tools` namespace. Zeitwerk loads a class only when it is
    first used, and the toolbox can only find classes that are loaded.
@@ -643,7 +643,7 @@ instead, with `ANTHROPIC_API_KEY` set; that one costs tokens.
 | `configure(provider:, max_calls: 6, **provider_options)`, or `llm:` instead of `provider:` and its options | Sets up the gem. See [Configuration](#configuration). |
 | `agent(keep: false)` | A new `Agent` with the configured adapter and the current tools. |
 | `narrate { ... }` | A `Trace::Narration` of every question asked in the block: `subjects` (the traces), `value`, `duration`, `total(:tokens)`, `total(:cost)`, `to_s`. Made by the script, after `require "tiny_agent/storytelling"`. |
-| `Telling.configure(pricing: nil, log: false, logger: nil, traces: nil, keep_traces_for: nil, recorders: [])` | How questions are priced, logged and saved; in the script. `Telling.pricing`, `Telling.recorders`, `Telling.reset`. |
+| `Storytelling.configure(TinyAgent::Trace, pricing: nil, log: false, logger: nil, file: nil, keep_for: nil, recorders: [])` | How questions are priced, logged and saved; from the storytelling gem, once the script is required. `TinyAgent::Trace.settings[:pricing]` reads the price back. |
 | `tools_module` | The `Tools` module, or `nil` when the app has none. |
 | `TOOLS_MODULE` | `:Tools`, the name of that module. |
 
@@ -775,14 +775,13 @@ Storytelling.tell TinyAgent::Agent::Run do
   end
 
   story :call, reader: :trace, clock: :clock,
-    with: -> { {question: @messages.last[:text], history_size: @messages.size - 1, pricing: TinyAgent::Telling.pricing} }
+    with: -> { {question: @messages.last[:text], history_size: @messages.size - 1, pricing: TinyAgent::Trace.settings[:pricing]} }
 
   step :run_tool, by: :error         # its lines too, by whether the tool failed
 
   outcome by: :status   # its sentences are in storytelling.en.yml
 
   total :input_tokens, from: :send_message, by: ->(response) { response.usage.input_tokens }
-  record_to { TinyAgent::Telling.recorders }
 end
 ```
 

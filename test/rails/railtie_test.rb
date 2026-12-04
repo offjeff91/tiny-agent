@@ -71,7 +71,7 @@ class RailtieTest < Minitest::Test
   end
 
   def test_a_traces_file_is_relative_to_the_app_root
-    app = app_with({llm: FakeLLM.new(FakeLLM.text("Hello")), telling: {traces: "log/tiny_agent.jsonl"}})
+    app = app_with({llm: FakeLLM.new(FakeLLM.text("Hello")), telling: {file: "log/tiny_agent.jsonl"}})
 
     TinyAgent::Railtie.setup(app)
     TinyAgent.agent.ask("Hi")

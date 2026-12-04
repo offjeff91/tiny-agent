@@ -151,8 +151,8 @@ traces = File.join(Dir.tmpdir, "tiny_agent_client.jsonl")
 
 # Example prices, in dollars per million tokens; check your provider's.
 TinyAgent.configure(llm: Narrated.new(model))
-TinyAgent::Telling.configure(pricing: {input_per_million: 3.0, output_per_million: 15.0},
-  traces:, keep_traces_for: 7)
+Storytelling.configure TinyAgent::Trace, file: traces, keep_for: 7,
+  pricing: {input_per_million: 3.0, output_per_million: 15.0}
 
 # keep: true makes it a conversation: each question goes with the earlier ones.
 chat = TinyAgent.agent(keep: true)

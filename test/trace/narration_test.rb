@@ -9,7 +9,7 @@ class NarrationTest < Minitest::Test
 
   def configure(*responses, pricing: {input_per_million: 3.0, output_per_million: 15.0})
     TinyAgent.configure(llm: FakeLLM.new(*responses))
-    TinyAgent::Telling.configure(pricing:)
+    Storytelling.configure(TinyAgent::Trace, pricing:)
   end
 
   def test_hears_every_question_asked_in_the_block_with_nothing_configured_for_it

@@ -18,7 +18,8 @@ module TinyAgent
   # ignored, so they raise instead.
   #
   # How each question is told, saved and priced is not set here: see
-  # TinyAgent::Telling.configure in lib/tiny_agent/storytelling.rb.
+  # Storytelling.configure(TinyAgent::Trace, ...), after requiring
+  # lib/tiny_agent/storytelling.rb.
   def self.configure(provider: nil, llm: nil, max_calls: 6, **provider_options)
     if llm
       ignored = provider_options.keys

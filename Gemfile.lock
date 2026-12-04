@@ -1,7 +1,7 @@
 PATH
   remote: ../storytelling
   specs:
-    storytelling (0.13.0)
+    storytelling (0.14.0)
 
 PATH
   remote: .

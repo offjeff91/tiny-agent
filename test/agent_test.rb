@@ -6,9 +6,9 @@ class AgentTest < Minitest::Test
   include MessageHelpers
   include ResetTinyAgent
 
-  # recorders: and pricing: are telling settings (TinyAgent::Telling).
+  # recorders: and pricing: are telling settings (Storytelling.configure).
   def agent_with(*responses, recorders: [], pricing: nil, **options)
-    TinyAgent::Telling.configure(recorders:, pricing:)
+    Storytelling.configure(TinyAgent::Trace, recorders:, pricing:)
     @llm = FakeLLM.new(*responses)
     TinyAgent::Agent.new(llm: @llm, toolbox: TinyAgent::Toolbox.new([TestTools::Echo.new]), **options)
   end
@@ -112,7 +112,7 @@ class AgentTest < Minitest::Test
     llm = Object.new
     def llm.chat(**) = raise(IOError, "connection reset")
     memory = Storytelling::Recorders::Memory.new
-    TinyAgent::Telling.configure(recorders: [memory])
+    Storytelling.configure(TinyAgent::Trace, recorders: [memory])
 
     assert_raises(IOError) { TinyAgent::Agent.new(llm:).ask("Hi") }
     assert_equal :error, memory.last.status

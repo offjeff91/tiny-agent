@@ -5,9 +5,10 @@ module TinyAgent
   # Tools module (app/models/tools/): Zeitwerk loads a class only on first
   # use, and Toolbox.from_namespace finds only classes already loaded.
   #
-  # A telling: section, when there is one, goes to TinyAgent::Telling, and
-  # loads it (lib/tiny_agent/storytelling.rb). There log: true writes to
-  # Rails.logger, and a traces: file is relative to the app's root, so
+  # A telling: section, when there is one, loads the storytelling script
+  # (lib/tiny_agent/storytelling.rb) and goes to Storytelling.configure for
+  # TinyAgent::Trace. There log: true writes to Rails.logger, and a file:
+  # is relative to the app's root, so
   # "log/tiny_agent.jsonl" lands in the app's log folder. recorders: lists
   # class names, since YAML cannot hold objects; each class must answer
   # record(trace) itself, like an Active Record model.
@@ -28,9 +29,9 @@ module TinyAgent
 
     def self.tell(app, telling)
       require "tiny_agent/storytelling"
-      telling[:traces] = app.root.join(telling[:traces]).to_s if telling[:traces]
+      telling[:file] = app.root.join(telling[:file]).to_s if telling[:file]
       telling[:recorders] = telling[:recorders].map { |name| Object.const_get(name) } if telling[:recorders]
-      Telling.configure(logger: Rails.logger, **telling)
+      ::Storytelling.configure(Trace, logger: Rails.logger, **telling)
     end
   end
 end

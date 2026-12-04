@@ -20,7 +20,7 @@ module MessageHelpers
   def tool_run(call, result, duration:) = Storytelling::Call.new(name: :run_tool, args: [call], value: result, duration:)
 end
 
-# For tests that call TinyAgent.configure, TinyAgent::Telling.configure or
+# For tests that call TinyAgent.configure, Storytelling.configure or
 # define a Tools module: puts them back after each test, so no test sees another's setup.
 module ResetTinyAgent
   def teardown
@@ -28,7 +28,7 @@ module ResetTinyAgent
     %i[@llm @max_calls].each do |name|
       TinyAgent.remove_instance_variable(name) if TinyAgent.instance_variable_defined?(name)
     end
-    TinyAgent::Telling.reset
+    Storytelling.configure(TinyAgent::Trace)
     Object.send(:remove_const, :Tools) if Object.const_defined?(:Tools)
   end
 end
