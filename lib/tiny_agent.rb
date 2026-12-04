@@ -8,5 +8,6 @@ require_relative "tiny_agent/providers"
 require_relative "tiny_agent/providers/anthropic"
 require_relative "tiny_agent/agent"
 require_relative "tiny_agent/agent/run"
+require_relative "tiny_agent/agent/conversation"
 require_relative "tiny_agent/configuration"
 require_relative "tiny_agent/railtie" if defined?(Rails::Railtie)
