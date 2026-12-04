@@ -72,8 +72,14 @@ module TinyAgent
         Response.new(
           stop: STOPS.fetch(reply.stop_reason, :other),
           text: reply.content.select { |block| block.type == :text }.map(&:text).join,
-          tool_calls: reply.content.select { |block| block.type == :tool_use }.map { |block| to_tool_call(block) }
+          tool_calls: reply.content.select { |block| block.type == :tool_use }.map { |block| to_tool_call(block) },
+          usage: to_usage(reply.usage)
         )
+      end
+
+      def to_usage(usage)
+        return Usage.none if usage.nil?
+        Usage.new(input_tokens: usage.input_tokens, output_tokens: usage.output_tokens)
       end
 
       def to_tool_call(block)

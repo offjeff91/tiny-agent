@@ -2,7 +2,8 @@
 # messages.create with the replies of a script, in order, and records every
 # request it receives.
 class FakeClient
-  Response = Struct.new(:stop_reason, :content)
+  Response = Struct.new(:stop_reason, :content, :usage)
+  Usage = Struct.new(:input_tokens, :output_tokens)
   TextBlock = Struct.new(:type, :text)
   ToolUseBlock = Struct.new(:type, :id, :name, :input)
 

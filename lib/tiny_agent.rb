@@ -1,4 +1,6 @@
 require_relative "tiny_agent/version"
+require_relative "tiny_agent/usage"
+require_relative "tiny_agent/pricing"
 require_relative "tiny_agent/response"
 require_relative "tiny_agent/tool"
 require_relative "tiny_agent/missing_tool"

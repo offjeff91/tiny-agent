@@ -67,6 +67,17 @@ class AnthropicProviderTest < Minitest::Test
     assert_equal TinyAgent::Response.new(stop: :tool_use, text: "Let me check.", tool_calls: [FakeLLM.call("toolu_1", "echo", {word: "a"})]), response
   end
 
+  def test_reads_the_tokens_the_reply_used
+    reply = FakeClient::Response.new(:end_turn, [FakeClient::TextBlock.new(:text, "Hi")], FakeClient::Usage.new(120, 30))
+    response = provider_with(reply).chat(messages: [], tools: [])
+
+    assert_equal TinyAgent::Usage.new(input_tokens: 120, output_tokens: 30), response.usage
+  end
+
+  def test_a_reply_without_usage_reports_none
+    assert_equal TinyAgent::Usage.none, provider_with(FakeClient.text("Hi")).chat(messages: [], tools: []).usage
+  end
+
   def test_maps_each_stop_reason
     {end_turn: :done, tool_use: :tool_use, max_tokens: :truncated, refusal: :refused, pause_turn: :other}.each do |stop_reason, stop|
       response = provider_with(FakeClient.text("x", stop_reason:)).chat(messages: [], tools: [])
