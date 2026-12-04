@@ -70,7 +70,7 @@ class ConfigurationTest < Minitest::Test
   def test_agent_with_conversation_keeps_the_history_between_questions
     llm = FakeLLM.new(FakeLLM.text("900"), FakeLLM.text("132.40"))
     TinyAgent.configure(llm:)
-    agent = TinyAgent.agent(conversation: true)
+    agent = TinyAgent.agent(keep: true)
 
     agent.ask("Rent?")
     agent.ask("And groceries?")

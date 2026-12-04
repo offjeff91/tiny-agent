@@ -34,10 +34,10 @@ module TinyAgent
   # An Agent with the configured adapter and the app's tools. The adapter
   # is shared: it holds only settings and an HTTP client. The toolbox is
   # built on each call, so in development a reloaded tool is seen.
-  # conversation: true gives a chat session, whose questions share a history.
-  def self.agent(conversation: false)
+  # keep: true gives a chat session, whose questions share a history.
+  def self.agent(keep: false)
     raise NotConfigured, "call TinyAgent.configure first" if @llm.nil?
-    Agent.new(llm: @llm, toolbox:, max_calls: @max_calls, conversation:)
+    Agent.new(llm: @llm, toolbox:, max_calls: @max_calls, keep:)
   end
 
   def self.toolbox

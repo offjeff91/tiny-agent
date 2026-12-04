@@ -187,10 +187,10 @@ run.turns    # => how many times the model was called
 ### A conversation
 
 `ask` starts from nothing each time. For a chat, where a question builds on
-the previous ones, ask for an agent with `conversation: true`:
+the previous ones, ask for an agent with `keep: true`:
 
 ```ruby
-chat = TinyAgent.agent(conversation: true)
+chat = TinyAgent.agent(keep: true)
 chat.ask("How much did I spend on rent?").text # => "900.00"
 chat.ask("And on groceries?").text             # => "132.40"
 chat.messages # => the questions, tool turns and answers so far
@@ -201,14 +201,14 @@ Each `ask` sends the whole history so far. A question that does not end
 answer. Such an agent holds the chat's state, so use one per chat, never
 one for the whole app. The history lives in memory; keeping it across HTTP
 requests is up to the app (see [Exercises](#exercises)). Without
-`conversation: true`, `messages` is always empty.
+`keep: true`, `messages` is always empty.
 
 How the pieces compare to a chat app:
 
 | In a chat app | In tiny_agent |
 |---|---|
 | The app and its connection, set up once | The adapter built by `TinyAgent.configure` |
-| A session | `TinyAgent.agent(conversation: true)` |
+| A session | `TinyAgent.agent(keep: true)` |
 | One message and its answer | `agent.ask`, which runs one `Agent::Run` |
 | The model calling tools until it answers | The loop in `Run#call` |
 
@@ -431,7 +431,7 @@ for `localhost`; a mock request is for `example.org` by default.
 | Method | Returns |
 |---|---|
 | `configure(provider:, max_calls: 6, **provider_options)` or `configure(llm:, max_calls: 6)` | Sets up the gem. See [Configuration](#configuration). |
-| `agent(conversation: false)` | A new `Agent` with the configured adapter and the current tools. |
+| `agent(keep: false)` | A new `Agent` with the configured adapter and the current tools. |
 | `tools_module` | The `Tools` module, or `nil` when the app has none. |
 | `TOOLS_MODULE` | `:Tools`, the name of that module. |
 
@@ -439,10 +439,10 @@ for `localhost`; a mock request is for `example.org` by default.
 
 | Method | Returns |
 |---|---|
-| `new(llm:, toolbox: Toolbox.new([]), max_calls: 6, conversation: false)` | An agent. `llm` is any object with `chat(messages:, tools:)` returning a `Response`. |
-| `ask(question)` | A `Result`. With `conversation: true`, the question is sent after `messages`, and it and its answer are added to `messages` when the status is `:ok`. |
+| `new(llm:, toolbox: Toolbox.new([]), max_calls: 6, keep: false)` | An agent. `llm` is any object with `chat(messages:, tools:)` returning a `Response`. |
+| `ask(question)` | A `Result`. With `keep: true`, the question is sent after `messages`, and it and its answer are added to `messages` when the status is `:ok`. |
 | `run(question, history: [])` | An `Agent::Run`, not started. `history` is earlier messages to send before the question. |
-| `messages` | The conversation's history, an array of message hashes. Always empty without `conversation: true`. |
+| `messages` | The conversation's history, an array of message hashes. Always empty without `keep: true`. |
 
 ### `TinyAgent::Agent::Run`
 
@@ -580,7 +580,7 @@ the history that shows the change.
   count) lives in the run. The agent only holds the configuration and
   builds runs with it, so by default it can serve many questions, even at
   the same time.
-- **A conversation is a setting, not a class.** `conversation: true` makes
+- **A conversation is a setting, not a class.** `keep: true` makes
   the agent hand each `Run` the earlier messages and keep the new ones. The
   trade-off: such an agent holds state, so it is one per chat, not one per
   app. It keeps a question only when it ends `:ok`, so the history never

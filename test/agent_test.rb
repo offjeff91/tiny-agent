@@ -158,7 +158,7 @@ class AgentTest < Minitest::Test
   end
 
   def test_a_conversation_sends_the_earlier_questions_and_answers
-    agent = agent_with(FakeLLM.text("900"), FakeLLM.text("132.40"), conversation: true)
+    agent = agent_with(FakeLLM.text("900"), FakeLLM.text("132.40"), keep: true)
 
     agent.ask("How much did I spend on rent?")
     result = agent.ask("And on groceries?")
@@ -169,7 +169,7 @@ class AgentTest < Minitest::Test
   end
 
   def test_a_conversation_keeps_the_tool_turns
-    agent = agent_with(FakeLLM.tool_use(FakeLLM.call("toolu_1", "echo", {word: "a"})), FakeLLM.text("Done"), conversation: true)
+    agent = agent_with(FakeLLM.tool_use(FakeLLM.call("toolu_1", "echo", {word: "a"})), FakeLLM.text("Done"), keep: true)
 
     agent.ask("Echo a")
 
@@ -177,7 +177,7 @@ class AgentTest < Minitest::Test
   end
 
   def test_a_conversation_leaves_out_a_question_that_does_not_end_ok
-    agent = agent_with(FakeLLM.text("Hello"), FakeLLM.text("", stop: :refused), FakeLLM.text("Fine"), conversation: true)
+    agent = agent_with(FakeLLM.text("Hello"), FakeLLM.text("", stop: :refused), FakeLLM.text("Fine"), keep: true)
 
     agent.ask("Hi")
     assert_equal :refused, agent.ask("Bad question").status
@@ -188,7 +188,7 @@ class AgentTest < Minitest::Test
 
   def test_a_conversation_cut_off_by_the_turn_limit_leaves_no_tool_calls_behind
     responses = Array.new(2) { |i| FakeLLM.tool_use(FakeLLM.call("toolu_#{i}", "echo")) }
-    agent = agent_with(*responses, conversation: true, max_calls: 1)
+    agent = agent_with(*responses, keep: true, max_calls: 1)
 
     assert_equal :turn_limit, agent.ask("Loop").status
     assert_empty agent.messages
