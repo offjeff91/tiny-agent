@@ -1,0 +1,23 @@
+GEM
+  remote: https://rubygems.org/
+  specs:
+    anthropic (2.17.0)
+      base64 (~> 0.1)
+      connection_pool (>= 2, < 4)
+      opentelemetry-api (>= 1.2.4, < 2)
+      standardwebhooks (~> 1.0)
+    base64 (0.3.0)
+    connection_pool (3.0.3)
+    logger (1.7.0)
+    opentelemetry-api (1.8.0)
+      logger
+    standardwebhooks (1.0.1)
+
+PLATFORMS
+  arm64-darwin-24
+
+DEPENDENCIES
+  anthropic (~> 2.17)
+
+BUNDLED WITH
+   2.4.19
