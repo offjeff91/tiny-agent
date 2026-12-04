@@ -14,10 +14,10 @@ module TinyAgent
     def ask(question)
       @messages = []
       @turns = 0
-      response = send_simple_message!(question)
+      response = send_simple_message(question)
       while expecting_tool?(response)
         return Result.new(status: :turn_limit, text: "") if turns >= max_turns
-        response = send_tool_message!(response)
+        response = send_tool_message(response)
       end
       finish(response)
     end
@@ -35,21 +35,21 @@ module TinyAgent
       response.content.select { |block| block.type == :text }.map(&:text).join
     end
 
-    def send_message!
+    def send_message
       @turns += 1
       client.messages.create(model:, max_tokens:, tools: toolbox.definitions, messages:)
     end
 
-    def send_simple_message!(message)
+    def send_simple_message(message)
       messages << {role: "user", content: message}
-      send_message!
+      send_message
     end
 
-    def send_tool_message!(response)
+    def send_tool_message(response)
       calls = response.content.select { |block| block.type == :tool_use }
       messages << {role: "assistant", content: response.content}
       messages << {role: "user", content: calls.map { |call| tool_result(call) }}
-      send_message!
+      send_message
     end
 
     def tool_result(call)
