@@ -40,7 +40,7 @@ module TinyAgent
 
     def run_tools(response)
       calls = response.content.select { |block| block.type == :tool_use }
-      calls.map { |call| toolbox.result_for(call) }
+      calls.map { |call| toolbox.find(call.name).result_for(call) }
     end
 
     def expecting_tool?(response)

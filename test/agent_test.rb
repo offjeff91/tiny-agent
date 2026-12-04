@@ -1,28 +1,12 @@
 require "minitest/autorun"
 require "tiny_agent"
 require_relative "fake_client"
+require_relative "test_tools"
 
 class AgentTest < Minitest::Test
   def setup
-    @executed = []
-    executed = @executed
-    @toolbox = TinyAgent::Toolbox.new([
-      TinyAgent::Tool.new(
-        name: "echo",
-        description: "Returns its input.",
-        input_schema: {type: "object", properties: {}},
-        handler: ->(input) {
-          executed << input
-          "echo #{input[:word]}"
-        }
-      ),
-      TinyAgent::Tool.new(
-        name: "boom",
-        description: "Always fails.",
-        input_schema: {type: "object", properties: {}},
-        handler: ->(_input) { raise "kaboom" }
-      )
-    ])
+    @echo = TestTools::Echo.new
+    @toolbox = TinyAgent::Toolbox.new([@echo, TestTools::Boom.new])
   end
 
   def agent_with(*responses)
@@ -52,7 +36,7 @@ class AgentTest < Minitest::Test
 
     assert_equal :ok, result.status
     assert_equal "Done", result.text
-    assert_equal [{word: "hi"}], @executed
+    assert_equal [{word: "hi"}], @echo.inputs
     assert_equal [{type: "tool_result", tool_use_id: "toolu_1", content: "echo hi"}],
       tool_results_sent_on(2)
   end
@@ -80,7 +64,7 @@ class AgentTest < Minitest::Test
 
     assert_equal :truncated, result.status
     assert_equal "Partial", result.text
-    assert_empty @executed
+    assert_empty @echo.inputs
     assert_equal 1, @client.requests.size
   end
 
@@ -125,7 +109,7 @@ class AgentTest < Minitest::Test
       FakeClient.text("Sorry")
     ).ask("Use a missing tool")
 
-    assert_empty @executed
+    assert_empty @echo.inputs
     sent = tool_results_sent_on(2).first
     assert_equal true, sent[:is_error]
     assert_equal "toolu_1", sent[:tool_use_id]
