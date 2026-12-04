@@ -8,8 +8,8 @@ module TinyAgent
     #   {role: :assistant, text:, tool_calls: [ToolCall]}
     #   {role: :tool, results: [ToolResult]}
     #
-    # history is the messages of earlier questions, when the run continues a
-    # Conversation; the run copies it, so it never changes the caller's array.
+    # history is the messages of earlier questions, when the agent is a
+    # conversation; the run copies it, so it never changes the caller's array.
     class Run
       # The history of this question (with the model's final answer once it
       # is done) and the number of model calls, for inspection.

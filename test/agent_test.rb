@@ -9,10 +9,14 @@ class AgentTest < Minitest::Test
     @toolbox = TinyAgent::Toolbox.new([@echo, TestTools::Boom.new])
   end
 
-  def agent_with(*responses)
+  def agent_with(*responses, **options)
     @llm = FakeLLM.new(*responses)
-    TinyAgent::Agent.new(llm: @llm, toolbox: @toolbox)
+    TinyAgent::Agent.new(llm: @llm, toolbox: @toolbox, **options)
   end
+
+  def user(text) = {role: :user, text:}
+
+  def answer(text) = {role: :assistant, text:, tool_calls: []}
 
   # The ToolResults the agent sent on the given call (1-based).
   def tool_results_sent_on(call_number)
@@ -150,5 +154,43 @@ class AgentTest < Minitest::Test
     agent.ask("Second")
 
     assert_equal [{role: :user, text: "Second"}], @llm.requests[1][:messages]
+    assert_empty agent.messages
+  end
+
+  def test_a_conversation_sends_the_earlier_questions_and_answers
+    agent = agent_with(FakeLLM.text("900"), FakeLLM.text("132.40"), conversation: true)
+
+    agent.ask("How much did I spend on rent?")
+    result = agent.ask("And on groceries?")
+
+    assert_equal "132.40", result.text
+    assert_equal [user("How much did I spend on rent?"), answer("900"), user("And on groceries?")],
+      @llm.requests[1][:messages]
+  end
+
+  def test_a_conversation_keeps_the_tool_turns
+    agent = agent_with(FakeLLM.tool_use(FakeLLM.call("toolu_1", "echo", {word: "a"})), FakeLLM.text("Done"), conversation: true)
+
+    agent.ask("Echo a")
+
+    assert_equal [:user, :assistant, :tool, :assistant], agent.messages.map { |message| message[:role] }
+  end
+
+  def test_a_conversation_leaves_out_a_question_that_does_not_end_ok
+    agent = agent_with(FakeLLM.text("Hello"), FakeLLM.text("", stop: :refused), FakeLLM.text("Fine"), conversation: true)
+
+    agent.ask("Hi")
+    assert_equal :refused, agent.ask("Bad question").status
+    agent.ask("How are you?")
+
+    assert_equal [user("Hi"), answer("Hello"), user("How are you?")], @llm.requests[2][:messages]
+  end
+
+  def test_a_conversation_cut_off_by_the_turn_limit_leaves_no_tool_calls_behind
+    responses = Array.new(2) { |i| FakeLLM.tool_use(FakeLLM.call("toolu_#{i}", "echo")) }
+    agent = agent_with(*responses, conversation: true, max_calls: 1)
+
+    assert_equal :turn_limit, agent.ask("Loop").status
+    assert_empty agent.messages
   end
 end

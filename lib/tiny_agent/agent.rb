@@ -1,18 +1,29 @@
 module TinyAgent
-  # What you configure: the model adapter, tools and limits. It holds no
-  # state of any question, so one agent can serve the whole app: run builds
-  # a Run with this configuration, and ask is the shortcut for a question
-  # on its own. For questions that share a history, use a Conversation.
+  # What you configure: the model adapter, tools and limits. run builds a
+  # Run with this configuration, and ask runs one.
+  #
+  # With conversation: true the agent is a chat session: each question is
+  # sent after the earlier questions and answers, so "And on groceries?"
+  # makes sense after "How much did I spend on rent?". Only questions that
+  # end :ok enter the history: a truncated, refused or cut-off question is
+  # dropped, so the history never ends with tool calls that have no results.
+  # Such an agent holds state, so use one per chat. Without conversation,
+  # every question starts from nothing and the agent holds no state.
   #
   # llm is any adapter with chat(messages:, tools:) returning a Response,
   # usually built with Providers.build from the app's configuration. The
   # tools come from the app too; without a toolbox the agent has none.
   class Agent
+    # The history sent before the next question: always empty without conversation.
+    attr_reader :messages
+
     # max_calls is a safety net only: a normal question ends with stop :done.
-    def initialize(llm:, toolbox: Toolbox.new([]), max_calls: 6)
+    def initialize(llm:, toolbox: Toolbox.new([]), max_calls: 6, conversation: false)
       @llm = llm
       @toolbox = toolbox
       @max_calls = max_calls
+      @conversation = conversation
+      @messages = []
     end
 
     # A Run for one question, not started yet. Call it, then read its
@@ -22,11 +33,14 @@ module TinyAgent
     end
 
     def ask(question)
-      run(question).call
+      question_run = run(question, history: messages)
+      result = question_run.call
+      @messages = question_run.messages if conversation && result.status == :ok
+      result
     end
 
     private
 
-    attr_reader :llm, :toolbox, :max_calls
+    attr_reader :llm, :toolbox, :max_calls, :conversation
   end
 end
