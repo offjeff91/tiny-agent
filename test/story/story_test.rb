@@ -7,7 +7,7 @@ class StoryTest < Minitest::Test
   def usage(input, output) = TinyAgent::Usage.new(input_tokens: input, output_tokens: output)
 
   def trace(history_size: 0, pricing: {input_tokens: 3.0, output_tokens: 15.0})
-    Storytelling.configure(TinyAgent, pricing:)
+    TinyAgent.configure(llm: FakeLLM.new, pricing:)
     TinyAgent::Agent::Run::Told.new(question: "How much did I spend on rent?", started_at: Time.utc(2026, 12, 4, 10), history_size:)
   end
 

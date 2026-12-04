@@ -25,7 +25,7 @@ end
 module ResetTinyAgent
   def teardown
     super
-    %i[@llm @max_calls].each do |name|
+    %i[@llm @max_calls @pricing].each do |name|
       TinyAgent.remove_instance_variable(name) if TinyAgent.instance_variable_defined?(name)
     end
     Storytelling.configure(TinyAgent)

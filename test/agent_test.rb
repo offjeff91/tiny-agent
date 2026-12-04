@@ -6,9 +6,11 @@ class AgentTest < Minitest::Test
   include MessageHelpers
   include ResetTinyAgent
 
-  # recorders: and pricing: are telling settings (Storytelling.configure).
+  # recorders: is a telling setting (Storytelling.configure); pricing: is
+  # the agent's (TinyAgent.configure).
   def agent_with(*responses, recorders: [], pricing: nil, **options)
-    Storytelling.configure(TinyAgent, recorders:, pricing:)
+    Storytelling.configure(TinyAgent, recorders:)
+    TinyAgent.configure(llm: FakeLLM.new, pricing:)
     @llm = FakeLLM.new(*responses)
     TinyAgent::Agent.new(llm: @llm, toolbox: TinyAgent::Toolbox.new([TestTools::Echo.new]), **options)
   end
@@ -158,6 +160,6 @@ class AgentTest < Minitest::Test
     run = agent_with(response, pricing:).run("Hi")
     run.call
 
-    assert_in_delta 0.0045, run.story.told.cost
+    assert_in_delta 0.0045, run.story.told.usage.cost
   end
 end

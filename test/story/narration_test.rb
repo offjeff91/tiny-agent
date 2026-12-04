@@ -8,8 +8,7 @@ class NarrationTest < Minitest::Test
   def answer(text, input, output) = TinyAgent::Response.new(stop: :done, text:, usage: usage(input, output))
 
   def configure(*responses, pricing: {input_tokens: 3.0, output_tokens: 15.0})
-    TinyAgent.configure(llm: FakeLLM.new(*responses))
-    Storytelling.configure(TinyAgent, pricing:)
+    TinyAgent.configure(llm: FakeLLM.new(*responses), pricing:)
   end
 
   def test_hears_every_question_asked_in_the_block_with_nothing_configured_for_it
@@ -22,7 +21,7 @@ class NarrationTest < Minitest::Test
 
     assert_equal ["Balance?", "Rent?"], narration.subjects.map(&:question)
     assert_equal TinyAgent::Usage.new(input_tokens: 1_500, output_tokens: 150), narration.total(:usage)
-    assert_in_delta 0.0068, narration.total(:cost)
+    assert_in_delta 0.0068, narration.total(:usage).cost
   end
 
   def test_keeps_what_the_block_returned
@@ -52,7 +51,7 @@ class NarrationTest < Minitest::Test
 
     narration = TinyAgent.narrate { TinyAgent.agent.ask("Hi") }
 
-    assert_nil narration.total(:cost)
+    assert_nil narration.total(:usage).cost
     refute_match(/cost/, narration.to_s)
   end
 

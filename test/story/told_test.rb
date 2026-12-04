@@ -10,7 +10,7 @@ class ToldTest < Minitest::Test
   # A finished trace: a tool call, the tool's error, then the answer.
   def finished_trace(pricing: {input_tokens: 3.0, output_tokens: 15.0})
     call = TinyAgent::ToolCall.new(id: "toolu_1", name: "get_category_total", input: {category_id: 3})
-    Storytelling.configure(TinyAgent, pricing:)
+    TinyAgent.configure(llm: FakeLLM.new, pricing:)
     trace = TinyAgent::Agent::Run::Told.new(question: "Rent?", started_at: Time.utc(2026, 12, 4, 10), history_size: 2)
     trace.steps << model_call(TinyAgent::Response.new(stop: :tool_use, tool_calls: [call], usage: usage(800, 40)), duration: 1.25)
     trace.steps << tool_run(call, TinyAgent::ToolResult.new(tool_call_id: "toolu_1", content: "Error: boom", error: true), duration: 0.01)
@@ -31,11 +31,11 @@ class ToldTest < Minitest::Test
 
     assert_equal 3.5, trace.duration
     assert_equal [1_000, 100], [trace.usage.input_tokens, trace.usage.output_tokens]
-    assert_in_delta 0.0045, trace.cost
+    assert_in_delta 0.0045, trace.usage.cost
   end
 
   def test_without_pricing_there_is_no_cost
-    assert_nil finished_trace(pricing: nil).cost
+    assert_nil finished_trace(pricing: nil).usage.cost
   end
 
   def test_an_unfinished_trace_has_no_duration
@@ -51,6 +51,6 @@ class ToldTest < Minitest::Test
     assert_equal trace.to_h, copy.to_h
     assert_equal trace.steps, copy.steps
     assert_equal :ok, copy.status
-    assert_in_delta trace.cost, copy.cost
+    assert_in_delta trace.usage.cost, copy.usage.cost
   end
 end

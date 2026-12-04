@@ -20,12 +20,12 @@ class RecordingTest < Minitest::Test
   def test_pricing_from_a_hash_reaches_the_traces
     memory = Storytelling::Recorders::Memory.new
     usage = TinyAgent::Usage.new(input_tokens: 1_000, output_tokens: 100)
-    TinyAgent.configure(llm: FakeLLM.new(TinyAgent::Response.new(stop: :done, usage:)))
-    Storytelling.configure(TinyAgent, pricing: {input_tokens: 3.0, output_tokens: 15.0}, recorders: [memory])
+    TinyAgent.configure(llm: FakeLLM.new(TinyAgent::Response.new(stop: :done, usage:)), pricing: {input_tokens: 3.0, output_tokens: 15.0})
+    Storytelling.configure(TinyAgent, recorders: [memory])
 
     TinyAgent.agent.ask("Hi")
 
-    assert_in_delta 0.0045, memory.last.cost
+    assert_in_delta 0.0045, memory.last.usage.cost
   end
 
   def test_log_writes_each_story_to_the_logger

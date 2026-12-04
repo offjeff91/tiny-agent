@@ -150,9 +150,8 @@ model = real ? TinyAgent::Providers.build("anthropic", model: "claude-sonnet-5-5
 saved = File.join(Dir.tmpdir, "tiny_agent_client.jsonl")
 
 # Example prices, in dollars per million tokens; check your provider's.
-TinyAgent.configure(llm: Narrated.new(model))
-Storytelling.configure TinyAgent, file: saved, keep_for: 7,
-  pricing: {input_tokens: 3.0, output_tokens: 15.0}
+TinyAgent.configure(llm: Narrated.new(model), pricing: {input_tokens: 3.0, output_tokens: 15.0})
+Storytelling.configure TinyAgent, file: saved, keep_for: 7
 
 # keep: true makes it a conversation: each question goes with the earlier ones.
 chat = TinyAgent.agent(keep: true)

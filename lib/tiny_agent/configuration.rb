@@ -9,7 +9,8 @@ module TinyAgent
   # Set once, at boot, with the app's settings:
   #
   #   TinyAgent.configure(provider: "anthropic", model: "claude-sonnet-5-5",
-  #     max_tokens: 16_000, api_key: ENV["ANTHROPIC_API_KEY"], max_calls: 6)
+  #     max_tokens: 16_000, api_key: ENV["ANTHROPIC_API_KEY"], max_calls: 6,
+  #     pricing: {input_tokens: 3.0, output_tokens: 15.0})
   #
   # provider picks the adapter; every key the gem does not know (model,
   # max_tokens, api_key) goes to that adapter, which rejects the ones it
@@ -17,10 +18,11 @@ module TinyAgent
   # such as a fake one in tests; provider settings next to it would be
   # ignored, so they raise instead.
   #
-  # How each question is told, saved and priced is not set here: see
-  # Storytelling.configure(TinyAgent, ...), after requiring
-  # lib/tiny_agent/storytelling.rb.
-  def self.configure(provider: nil, llm: nil, max_calls: 6, **provider_options)
+  # pricing: is what the provider charges, in dollars per million input and
+  # output tokens; Usage#cost reads it. How each question is told and saved
+  # is not set here: see Storytelling.configure(TinyAgent, ...), after
+  # requiring lib/tiny_agent/storytelling.rb.
+  def self.configure(provider: nil, llm: nil, max_calls: 6, pricing: nil, **provider_options)
     if llm
       ignored = provider_options.keys
       ignored.unshift(:provider) if provider
@@ -29,7 +31,11 @@ module TinyAgent
 
     @llm = llm || Providers.build(provider, **provider_options)
     @max_calls = max_calls
+    @pricing = pricing
   end
+
+  # The prices given to configure, or nil.
+  def self.pricing = @pricing
 
   # The Tools module, or nil when the app has none.
   def self.tools_module

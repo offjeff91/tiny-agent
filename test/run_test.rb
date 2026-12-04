@@ -126,7 +126,7 @@ class RunTest < Minitest::Test
   end
 
   def test_the_trace_tells_how_the_run_ended_and_its_totals
-    Storytelling.configure(TinyAgent, pricing: {input_tokens: 3.0, output_tokens: 15.0})
+    TinyAgent.configure(llm: FakeLLM.new, pricing: {input_tokens: 3.0, output_tokens: 15.0})
     run = run_with(TinyAgent::Response.new(stop: :done, text: "Hello", usage: usage(1_000, 100)))
 
     run.call
@@ -137,7 +137,7 @@ class RunTest < Minitest::Test
     assert_equal Time.utc(2026, 12, 4, 10, 0, 0), trace.started_at
     assert_equal 1.5, trace.duration
     assert_equal [1_000, 100], [trace.usage.input_tokens, trace.usage.output_tokens]
-    assert_in_delta 0.0045, trace.cost
+    assert_in_delta 0.0045, trace.usage.cost
   end
 
   def test_the_trace_counts_the_history_sent_before_the_question

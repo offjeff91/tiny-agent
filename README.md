@@ -72,7 +72,8 @@ TinyAgent.configure(
   api_key: ENV["ANTHROPIC_API_KEY"],  # default: ENV["ANTHROPIC_API_KEY"]
   model: "claude-sonnet-5-5",         # required, no default
   max_tokens: 16_000,                 # default: 16_000
-  max_calls: 6                        # default: 6
+  max_calls: 6,                       # default: 6
+  pricing: {input_tokens: 3.0, output_tokens: 15.0} # default: none, no costs
 )
 ```
 
@@ -84,7 +85,6 @@ gem, and loads only when you require it:
 require "tiny_agent/storytelling"
 
 Storytelling.configure(TinyAgent,
-  pricing: {input_tokens: 3.0, output_tokens: 15.0}, # default: none, no costs
   log: true,                          # default: false
   logger: Logger.new($stdout),        # default: $stdout; Rails.logger in Rails
   file: "log/tiny_agent.jsonl",       # default: none, nothing saved
@@ -104,7 +104,7 @@ Without that require, the agent answers the same and tells nothing: no
 | `max_tokens` | `16_000` | the Anthropic adapter | The most tokens one reply may use. A reply that hits it ends the question as `:truncated`. |
 | `max_calls` | `6` | `Agent::Run` | The most model calls for one question. A question that needs more ends as `:turn_limit`. |
 | `llm` | none | `TinyAgent.configure` | An adapter already built, used instead of `provider`. Meant for tests. Only `max_calls` may go with it. |
-| `pricing` (Storytelling) | none | the cost in each story | What you pay per million input and output tokens, keyed like `Usage`: `input_tokens`, `output_tokens`. Without it, stories have no cost. |
+| `pricing` | none | `Usage#cost` | What you pay per million input and output tokens, keyed like `Usage`: `input_tokens`, `output_tokens`. Without it, stories have no cost. |
 | `log` (Storytelling) | `false` | `Recorders::Log` | `true` writes the [story](#seeing-what-happened) of each question to `logger`. |
 | `logger` (Storytelling) | `Logger.new($stdout)`; `Rails.logger` in Rails | `Recorders::Log` | Where `log` writes. |
 | `file` (Storytelling) | none | `Recorders::JsonLines` | A file to save every question in, one JSON line each. |
@@ -279,8 +279,8 @@ longer than 200 characters are cut in the story; what is saved keeps them whole.
 
 `run.story` is a `String`. What it was told from stays out of the way, in
 `run.story.told`, for when the words are not enough: `question`, `status`,
-`duration`, `usage` (a `Usage`, the sum of every model call's), `cost` (nil
-without pricing), `steps` (each a `Storytelling::Call`), `value` (the
+`duration`, `usage` (a `Usage`, the sum of every model call's; `usage.cost`
+is nil without pricing), `steps` (each a `Storytelling::Call`), `value` (the
 `Result`) and `to_h`, a plain hash ready for JSON.
 
 ### Narrate a block
@@ -297,7 +297,7 @@ end
 
 puts narration     # each question's story, then "In total: questions: 2, 1.9 s, tokens: 2,090 in, 85 out, cost: $0.0086."
 narration.stories          # each question's story, in order
-narration.total(:cost)     # the sum, or nil without pricing
+narration.total(:usage).cost # every question's tokens, priced; nil without pricing
 narration.value    # what the block returned
 ```
 
@@ -325,15 +325,15 @@ below come from `Storytelling::Recorders`, which work for any subject;
 
 ```ruby
 memory = Storytelling::Recorders::Memory.new
-Storytelling.configure(TinyAgent, pricing: {input_tokens: 3.0, output_tokens: 15.0},
+Storytelling.configure(TinyAgent,
   log: true, file: "log/tiny_agent.jsonl", keep_for: 7, recorders: [memory])
 
 TinyAgent.agent.ask("What is my balance?") # the story is logged and saved
-memory.last.cost                            # => 0.004629
+memory.last.usage.cost                      # => 0.004629
 
 # Later, read the saved questions back:
 saved = Storytelling::Recorders::JsonLines.new("log/tiny_agent.jsonl", load: TinyAgent::Agent::Run::Told.method(:from_h)).records
-saved.sum(&:cost)
+saved.sum { |told| told.usage&.cost.to_f }
 saved.select { |told| told.status != :ok }.each { |told| puts told.story }
 ```
 
@@ -343,7 +343,7 @@ recorder:
 ```ruby
 class QuestionRecord < ApplicationRecord # question:string, status:string, cost:decimal, story:text, data:json
   def self.record(told)
-    create!(question: told.question, status: told.status, cost: told.cost, story: told.story, data: told.to_h)
+    create!(question: told.question, status: told.status, cost: told.usage&.cost, story: told.story, data: told.to_h)
   end
 end
 
@@ -364,7 +364,7 @@ Limits worth knowing:
 - **Prices are yours.** The gem ships no price table: prices change and
   differ by model. The numbers above are only an example.
 - **Prompt-cache tokens are not counted.** They are billed at other rates,
-  which the cost in the script does not model.
+  which `Usage#cost` does not model.
 - **`JsonLines` is for one process.** A lock keeps the threads of one
   process from writing at once, and each save rewrites the file through a
   temporary one, so a reader never sees half a file. Several processes
@@ -395,10 +395,10 @@ shared:
   model: claude-sonnet-5-5
   max_tokens: 16000
   max_calls: 6
+  pricing:
+    input_tokens: 3.0
+    output_tokens: 15.0
   telling:
-    pricing:
-      input_tokens: 3.0
-      output_tokens: 15.0
     log: true
     file: log/tiny_agent.jsonl
     keep_for: 7
@@ -635,8 +635,8 @@ instead, with `ANTHROPIC_API_KEY` set; that one costs tokens.
 |---|---|
 | `configure(provider:, max_calls: 6, **provider_options)`, or `llm:` instead of `provider:` and its options | Sets up the gem. See [Configuration](#configuration). |
 | `agent(keep: false)` | A new `Agent` with the configured adapter and the current tools. |
-| `narrate { ... }` | A narration of every question asked in the block: `stories` (each question's text), `value`, `duration`, `total(:usage)`, `total(:cost)`, `to_s`. Made by the script, after `require "tiny_agent/storytelling"`. |
-| `Storytelling.configure(TinyAgent, pricing: nil, log: false, logger: nil, file: nil, keep_for: nil, recorders: [])` | How questions are priced, logged and saved; from the storytelling gem, once the script is required. A story's cost uses the price configured when it is told. |
+| `narrate { ... }` | A narration of every question asked in the block: `stories` (each question's text), `value`, `duration`, `total(:usage)` (and its `.cost`), `to_s`. Made by the script, after `require "tiny_agent/storytelling"`. |
+| `Storytelling.configure(TinyAgent, log: false, logger: nil, file: nil, keep_for: nil, recorders: [])` | How questions are logged and saved; from the storytelling gem, once the script is required. |
 | `tools_module` | The `Tools` module, or `nil` when the app has none. |
 | `TOOLS_MODULE` | `:Tools`, the name of that module. |
 
@@ -676,13 +676,13 @@ Every message in a history is one of three hashes:
 | `Response` | `stop` (`:done`, `:tool_use`, `:truncated`, `:refused` or `:other`), `text` (default `""`), `tool_calls` (default `[]`), `usage` (default `Usage.none`). What an adapter returns for one model call. |
 | `ToolCall` | `id`, `name`, `input`. One tool the model asked to run. |
 | `ToolResult` | `tool_call_id`, `content`, `error` (default `false`). The answer to one `ToolCall`. |
-| `Usage` | `input_tokens`, `output_tokens`; `Usage.none`. The tokens of one model call, as plain data. |
+| `Usage` | `input_tokens`, `output_tokens`, `cost` (dollars at the configured `pricing`, or nil); `Usage.none`. The tokens of one model call, or a sum of them, as plain data. |
 
 ### Traces
 
 | Class | Methods |
 |---|---|
-| `Run::Told` | The record behind each story, made by the script and hidden: a `Storytelling::Chronicle` with `question`, `history_size`, `usage`, `cost`, `steps`, `status`, `value`, `duration`, `to_h` and `from_h`. Reached through `run.story.told`, or given to recorders. |
+| `Run::Told` | The record behind each story, made by the script and hidden: a `Storytelling::Chronicle` with `question`, `history_size`, `usage` (with its `cost`), `steps`, `status`, `value`, `duration`, `to_h` and `from_h`. Reached through `run.story.told`, or given to recorders. |
 | `lib/tiny_agent/storytelling.rb` | The script, the only file that knows storytelling: it tells `run.story`, defines `TinyAgent.narrate`, and records each question. |
 
 `Storytelling.tell`, `Narrated`, `Chronicle`, `Story`, `Narrator`, `Narration`, `listen`,
@@ -761,23 +761,22 @@ The telling is in one script, `lib/tiny_agent/storytelling.rb`:
 
 ```ruby
 Storytelling.tell TinyAgent::Agent::Run do
-  fields :question, history_size: 0
+  story_for :call do                  # run.story; its end told by the Result's status
+    header :question, history_size: 0  # read from the run's @question and @history_size
 
-  tell_story_of :call, say: :status do # run.story; its end told by the Result's status
-    say :stop, from: :send_message      # each model call, told by why the model stopped
-    say :error, from: :run_tool         # each tool run, by whether it failed
+    tell :stop, from: :send_message    # each model call, told by why the model stopped
+    tell :error, from: :run_tool       # each tool run, by whether it failed
+
+    tell { total_of send_message: :usage } # usage: every model call's tokens, added up
   end
 
-  total "send_message.usage"   # usage: every model call's tokens, added up
-  price "usage", per: 1_000_000 # cost: each kind of token times settings[:pricing]
-
-  narration on: TinyAgent        # TinyAgent.narrate { }
+  narration on: TinyAgent              # TinyAgent.narrate { }
 end
 ```
 
 The three header lines, the sentences for each way a question ends, and
-for each model call by why the model stopped (`say :stop, from:
-:send_message`), and for each tool run, by whether it failed (`say :error,
+for each model call by why the model stopped (`tell :stop, from:
+:send_message`), and for each tool run, by whether it failed (`tell :error,
 from: :run_tool`), live in
 `lib/tiny_agent/storytelling.en.yml`, found by its name next to the
 script, like a Rails locale: `ok: 'Answer: "%{text}"'`, filled with the

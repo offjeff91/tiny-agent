@@ -1,15 +1,14 @@
 require "storytelling"
 
 Storytelling.tell TinyAgent::Agent::Run do
-  fields :question, history_size: 0
+  story_for :call do
+    header :question, history_size: 0
 
-  tell_story_of :call, say: :status do
-    say :stop, from: :send_message
-    say :error, from: :run_tool
+    tell :stop, from: :send_message
+    tell :error, from: :run_tool
+
+    tell { total_of send_message: :usage }
   end
-
-  total "send_message.usage"
-  price "usage", per: 1_000_000
 
   narration on: TinyAgent
 end
