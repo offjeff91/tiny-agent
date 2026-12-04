@@ -3,6 +3,21 @@ require "tiny_agent"
 require_relative "fake_client"
 
 class ToolboxTest < Minitest::Test
+  # Not a Tool: only responds to name, definition and call.
+  class Shout
+    def name
+      "shout"
+    end
+
+    def definition
+      {name: name, description: "Upcases a word.", input_schema: {type: "object", properties: {}}}
+    end
+
+    def call(input)
+      input[:word].upcase
+    end
+  end
+
   def setup
     @toolbox = TinyAgent::Toolbox.new([
       TinyAgent::Tool.new(name: "double", description: "", input_schema: {}, handler: ->(input) { input[:n] * 2 }),
@@ -26,5 +41,12 @@ class ToolboxTest < Minitest::Test
     result = @toolbox.result_for(FakeClient.call("toolu_3", "missing"))
 
     assert_equal({type: "tool_result", tool_use_id: "toolu_3", content: "Error: unknown tool missing", is_error: true}, result)
+  end
+
+  def test_accepts_any_object_with_name_definition_and_call
+    toolbox = TinyAgent::Toolbox.new([Shout.new])
+
+    assert_equal [Shout.new.definition], toolbox.definitions
+    assert_equal "HI", toolbox.call("shout", {word: "hi"})
   end
 end

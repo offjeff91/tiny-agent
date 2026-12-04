@@ -1,4 +1,6 @@
 module TinyAgent
+  # Holds the tools the model may use. A tool is any object that responds to
+  # name, definition (the hash sent to the API) and call(input); Tool is one.
   class Toolbox
     class UnknownTool < StandardError; end
 
@@ -12,7 +14,7 @@ module TinyAgent
 
     def call(name, input)
       tool = @tools[name] or raise UnknownTool, "unknown tool #{name}"
-      tool.handler.call(input)
+      tool.call(input)
     end
 
     # Answers one tool_use block from the model with a tool_result block.
