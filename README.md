@@ -762,7 +762,7 @@ The telling is in one script, `lib/tiny_agent/storytelling.rb`:
 ```ruby
 Storytelling.tell TinyAgent::Agent::Run do
   story_for :call do                  # run.story
-    header :question, history_size: 0  # kept with it, from the run's @question and @history_size
+    keep :question, :history_size      # copied into each story from the run's @question and @history_size
     outcome by: :status                # its end, by the Result's status
 
     tell :stop, from: :send_message    # each model call, told by why the model stopped
