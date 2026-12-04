@@ -42,7 +42,7 @@ class NarrationTest < Minitest::Test
 
     stories = text.split("\n\n")
     assert_match(/\AQuestion: "First\?"/, stories[0])
-    assert_match(/\AQuestion: "Second\?"/, stories[2])
+    assert_match(/\AQuestion: "Second\?"/, stories[3])
     assert_match(/\AIn total: questions: 2, \d+ ms, tokens: 1,500 in, 150 out, cost: \$0\.0068\.\z/, stories.last)
   end
 

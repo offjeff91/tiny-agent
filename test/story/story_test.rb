@@ -23,11 +23,12 @@ class StoryTest < Minitest::Test
     assert_equal <<~STORY.chomp, trace.story
       Question: "How much did I spend on rent?"
       Answer: "You spent 900.00 on rent."
-      Took 3.5 s; model calls: 2, tool runs: 1, tokens: 1,000 in, 100 out, cost: $0.0045.
 
       1. Asked the model (1.5 s, 800 tokens in, 40 out). It asked to run get_category_total.
       2. Ran get_category_total {"category_id":3} (10 ms): 900.0
       3. Asked the model (2.0 s, 200 tokens in, 60 out). It answered: "You spent 900.00 on rent."
+
+      Took 3.5 s; model calls: 2, tool runs: 1, tokens: 1,000 in, 100 out, cost: $0.0045.
     STORY
   end
 
@@ -38,9 +39,9 @@ class StoryTest < Minitest::Test
 
     lines = trace.story.lines(chomp: true)
 
-    assert_equal %(1. Asked the model (200 ms, 0 tokens in, 0 out). It asked to run get_category_total.), lines[4]
-    assert_equal %(2. Ran get_category_total {"category_id":3} (2 ms). It failed: Error: kaboom), lines[5]
-    refute_match(/cost/, lines[2])
+    assert_equal %(1. Asked the model (200 ms, 0 tokens in, 0 out). It asked to run get_category_total.), lines[3]
+    assert_equal %(2. Ran get_category_total {"category_id":3} (2 ms). It failed: Error: kaboom), lines[4]
+    refute_match(/cost/, lines.last)
   end
 
   def test_mentions_the_earlier_messages_of_a_conversation

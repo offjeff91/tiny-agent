@@ -1,9 +1,7 @@
 require "storytelling"
 
 Storytelling.tell TinyAgent::Agent::Run do
-  story_for :call do
-    keep :question, :history_size
-    header
+  story_for :call, keep: [:question, :history_size], header: true, footer: true do
     ending by: :status
 
     step :send_message, by: :stop

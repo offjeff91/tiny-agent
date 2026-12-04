@@ -262,14 +262,16 @@ puts run.story
 ```
 Question: "What is my balance?"
 Answer: "Your balance is 1,032.40."
-Took 602 ms; model calls: 2, tool runs: 1, tokens: 1,283 in, 52 out, cost: $0.0046.
 
 1. Asked the model (301 ms, 620 tokens in, 30 out). It asked to run get_balance.
 2. Ran get_balance {} (0 ms): 1032.4
 3. Asked the model (301 ms, 663 tokens in, 22 out). It answered: "Your balance is 1,032.40."
+
+Took 602 ms; model calls: 2, tool runs: 1, tokens: 1,283 in, 52 out, cost: $0.0046.
 ```
 
-The cost appears only when `pricing` is configured. The second line says
+The last line, the footer, sums the question up; the cost appears in it
+only when `pricing` is configured. The second line says
 how the question ended: `Answer:`, `Cut off at the token limit`, `The model
 refused`, `Stopped after 6 model calls`, or `Failed: IOError: ...` when the
 question raised. A tool that failed reads `Ran ... It failed: ...`. Texts
@@ -764,9 +766,10 @@ script is a key of the texts file.
 
 ```ruby
 Storytelling.tell TinyAgent::Agent::Run do
-  story_for :call do                  # call:            run.story
-    keep :question, :history_size     #                  copied from @question, @history_size
-    header                            #   header:        the lines above the steps
+  story_for :call,                    # call:            run.story
+    keep: [:question, :history_size], #                  copied from @question, @history_size
+    header: true,                     #   header:        the lines above the steps
+    footer: true do                   #   footer:        the lines below them
     ending by: :status                #   ending by status:   how it ended
 
     step :send_message, by: :stop     #   send_message:  by stop:
@@ -780,6 +783,7 @@ end
 ```yaml
 call:
   header: [...]                 # %{ending} in it is the line picked below
+  footer: [...]                 # took, calls, tokens and cost
   ending by status:
     ok: 'Answer: "%{text}"'
   send_message:
@@ -796,7 +800,7 @@ narration:
 The texts file has four kinds of key: a method's name (`call`, and its
 steps inside it), `by <field>` (the member of the method's value that
 picks the line), a value (`ok`, `done`, `"true"`; `other` for the rest),
-and storytelling's words for when a line is told (`header`, `ending`,
+and storytelling's words for when a line is told (`header`, `footer`, `ending`,
 `last line`, `when none`). `keep` and `total_of` have no key: they are
 values the texts use. `narration:` has no line: it is enough for
 storytelling to define `TinyAgent.narrate { }`, on the top of

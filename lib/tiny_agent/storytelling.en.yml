@@ -3,7 +3,7 @@
 #   a method's name   call, and the steps inside it: send_message, run_tool
 #   by <field>        the member of the method's value that picks the line
 #   a value           one line for that value (other: for any other)
-#   storytelling's    header, ending, last line, when none: when it is told
+#   storytelling's    header, footer, ending, last line, when none: when it is told
 # A part in [brackets] is left out when a value in it is nil or zero: no
 # history, no time while running, no pricing.
 
@@ -12,6 +12,9 @@ call:
   header:
     - 'Question: "%{question}"[ (earlier messages: %{history_size})]'
     - "%{ending}"
+
+  # The line below the steps: what the question took.
+  footer:
     - "[Took %{took}; ]model calls: %{calls.send_message}, tool runs: %{calls.run_tool}[, tokens: %{chronicle.usage.input_tokens} in, %{chronicle.usage.output_tokens} out][, cost: $%{chronicle.usage.cost}]."
 
   # How the question ended, by the Result's status.
