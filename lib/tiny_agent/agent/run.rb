@@ -21,14 +21,11 @@ module TinyAgent
       # is done) and the number of model calls.
       attr_reader :messages, :turns
 
-      def initialize(question, llm:, toolbox:, max_calls:, history: [], pricing: nil, clock: -> { Time.now })
+      def initialize(question, llm:, toolbox:, max_calls:, history: [], clock: -> { Time.now })
         @llm = llm
         @toolbox = toolbox
         @max_calls = max_calls
         @clock = clock
-        @question = question
-        @history_size = history.size
-        @pricing = pricing
         @messages = history + [{role: :user, text: question}]
         @turns = 0
       end

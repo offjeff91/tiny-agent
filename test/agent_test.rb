@@ -4,8 +4,11 @@ require "test_helper"
 # The loop itself is tested in run_test.rb.
 class AgentTest < Minitest::Test
   include MessageHelpers
+  include ResetTinyAgent
 
-  def agent_with(*responses, **options)
+  # recorders: and pricing: are telling settings, given to configure.
+  def agent_with(*responses, recorders: [], pricing: nil, **options)
+    TinyAgent.configure(llm: FakeLLM.new, recorders:, pricing:)
     @llm = FakeLLM.new(*responses)
     TinyAgent::Agent.new(llm: @llm, toolbox: TinyAgent::Toolbox.new([TestTools::Echo.new]), **options)
   end
@@ -109,8 +112,9 @@ class AgentTest < Minitest::Test
     llm = Object.new
     def llm.chat(**) = raise(IOError, "connection reset")
     memory = Storytelling::Recorders::Memory.new
+    TinyAgent.configure(llm:, recorders: [memory])
 
-    assert_raises(IOError) { TinyAgent::Agent.new(llm:, recorders: [memory]).ask("Hi") }
+    assert_raises(IOError) { TinyAgent::Agent.new(llm:).ask("Hi") }
     assert_equal :error, memory.last.status
   end
 
@@ -128,12 +132,12 @@ class AgentTest < Minitest::Test
     assert_equal "Hi", memory.last.question
   end
 
-  def test_run_records_nothing
+  def test_a_run_called_by_hand_is_recorded_too
     memory = Storytelling::Recorders::Memory.new
 
     agent_with(FakeLLM.text("Hello"), recorders: [memory]).run("Hi").call
 
-    assert_empty memory.records
+    assert_equal "Hi", memory.last.question
   end
 
   def test_ask_and_run_both_publish_their_trace
@@ -148,7 +152,7 @@ class AgentTest < Minitest::Test
   end
 
   def test_pricing_reaches_the_trace
-    pricing = TinyAgent::Trace::Pricing.new(input_per_million: 3.0, output_per_million: 15.0)
+    pricing = {input_per_million: 3.0, output_per_million: 15.0}
     response = TinyAgent::Response.new(stop: :done, text: "Hello", usage: TinyAgent::Usage.new(input_tokens: 1_000, output_tokens: 100))
 
     run = agent_with(response, pricing:).run("Hi")

@@ -2,6 +2,7 @@ require "test_helper"
 
 # The loop for one question: what it sends, which tools it runs, and when it stops.
 class RunTest < Minitest::Test
+  include ResetTinyAgent
   include MessageHelpers
 
   def setup
@@ -9,9 +10,9 @@ class RunTest < Minitest::Test
     @toolbox = TinyAgent::Toolbox.new([@echo, TestTools::Boom.new])
   end
 
-  def run_with(*responses, history: [], max_calls: 6, pricing: nil)
+  def run_with(*responses, history: [], max_calls: 6)
     @llm = FakeLLM.new(*responses)
-    TinyAgent::Agent::Run.new("Hi", llm: @llm, toolbox: @toolbox, max_calls:, history:, pricing:, clock: FakeClock.new)
+    TinyAgent::Agent::Run.new("Hi", llm: @llm, toolbox: @toolbox, max_calls:, history:, clock: FakeClock.new)
   end
 
   def usage(input, output) = TinyAgent::Usage.new(input_tokens: input, output_tokens: output)
@@ -125,8 +126,8 @@ class RunTest < Minitest::Test
   end
 
   def test_the_trace_tells_how_the_run_ended_and_its_totals
-    run = run_with(TinyAgent::Response.new(stop: :done, text: "Hello", usage: usage(1_000, 100)),
-      pricing: TinyAgent::Trace::Pricing.new(input_per_million: 3.0, output_per_million: 15.0))
+    TinyAgent.configure(llm: FakeLLM.new, pricing: {input_per_million: 3.0, output_per_million: 15.0})
+    run = run_with(TinyAgent::Response.new(stop: :done, text: "Hello", usage: usage(1_000, 100)))
 
     run.call
 
@@ -135,7 +136,7 @@ class RunTest < Minitest::Test
     assert_equal :ok, trace.status
     assert_equal Time.utc(2026, 12, 4, 10, 0, 0), trace.started_at
     assert_equal 1.5, trace.duration
-    assert_equal usage(1_000, 100), trace.usage
+    assert_equal [1_000, 100, 1_100], [trace.input_tokens, trace.output_tokens, trace.tokens]
     assert_in_delta 0.0045, trace.cost
   end
 

@@ -24,7 +24,7 @@ end
 module ResetTinyAgent
   def teardown
     super
-    %i[@llm @max_calls @pricing @recorders].each do |name|
+    %i[@llm @max_calls @telling @recorders @recorders_for].each do |name|
       TinyAgent.remove_instance_variable(name) if TinyAgent.instance_variable_defined?(name)
     end
     Object.send(:remove_const, :Tools) if Object.const_defined?(:Tools)

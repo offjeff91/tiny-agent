@@ -20,7 +20,7 @@ class NarrationTest < Minitest::Test
     end
 
     assert_equal ["Balance?", "Rent?"], narration.traces.map(&:question)
-    assert_equal usage(1_500, 150), narration.usage
+    assert_equal 1_650, narration.tokens
     assert_in_delta 0.00675, narration.cost
   end
 
