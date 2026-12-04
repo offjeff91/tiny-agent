@@ -112,6 +112,13 @@ class AgentTest < Minitest::Test
     assert_equal [tool_result("toolu_1", "Error: unknown tool missing", error: true)], tool_results_sent_on(2)
   end
 
+  def test_without_a_toolbox_the_agent_offers_no_tools
+    @llm = FakeLLM.new(FakeLLM.text("Hello"))
+    TinyAgent::Agent.new(llm: @llm).ask("Hi")
+
+    assert_empty @llm.requests.first[:tools]
+  end
+
   def test_messages_and_turns_are_readable_after_ask
     agent = agent_with(FakeLLM.text("Hello"))
     assert_nil agent.messages
