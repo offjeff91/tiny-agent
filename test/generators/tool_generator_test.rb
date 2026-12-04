@@ -67,6 +67,15 @@ class ToolGeneratorTest < Rails::Generators::TestCase
     end
   end
 
+  def test_an_empty_or_missing_answer_gives_the_placeholder_description
+    self.generator_class = ScriptedToolGenerator
+    ScriptedToolGenerator.answers = [nil, "n"]
+
+    run_generator %w[get_balance]
+
+    assert_file "app/models/tools/get_balance.rb", /"TODO: describe what get_balance does."/
+  end
+
   def test_module_option_changes_the_module_and_the_path
     run_generator %w[get_balance --module Agents::Tools --description Balance.]
 

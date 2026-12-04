@@ -47,9 +47,13 @@ module TinyAgent
         $stdin.tty?
       end
 
+      # An empty answer, or the input ending, also gives the placeholder.
       def ask_description
-        return "TODO: describe what #{file_name} does." unless interactive?
-        ask("Description (what the model reads):")
+        placeholder = "TODO: describe what #{file_name} does."
+        return placeholder unless interactive?
+
+        answer = ask("Description (what the model reads):").to_s.strip
+        answer.empty? ? placeholder : answer
       end
 
       def ask_parameters
