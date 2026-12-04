@@ -96,8 +96,7 @@ not start, rather than failing on its first question.
 | `ArgumentError` | A key no one takes, or `model` missing | `unknown keyword: :temprature`, `missing keyword: :model` |
 | `ArgumentError` | `llm:` together with `provider` or its settings | `llm: replaces the provider settings; remove provider, model` |
 
-And one later: `TinyAgent.agent` or `TinyAgent.conversation` before
-`configure` raises `TinyAgent::NotConfigured` (`call TinyAgent.configure first`).
+And one later: `TinyAgent.agent` before `configure` raises `TinyAgent::NotConfigured` (`call TinyAgent.configure first`).
 
 ## Writing tools
 
@@ -172,9 +171,9 @@ result = TinyAgent.agent.ask("How much did I spend on rent?")
 | `:unexpected_stop` | The model stopped for a reason the gem does not know. | `""` |
 
 `TinyAgent.agent` builds an `Agent` with the configured adapter and the
-current tools. The agent keeps no state of a question, so it can answer
-any number of them, even at the same time. It is rebuilt on each call only
-so that, in development, a reloaded tool is picked up.
+current tools. By default the agent keeps no state of a question, so it
+can answer any number of them, even at the same time. It is rebuilt on each
+call so that, in development, a reloaded tool is picked up.
 
 To see what happened inside a question, build its `Run` yourself:
 
@@ -188,10 +187,10 @@ run.turns    # => how many times the model was called
 ### A conversation
 
 `ask` starts from nothing each time. For a chat, where a question builds on
-the previous ones, start a conversation:
+the previous ones, ask for an agent with `conversation: true`:
 
 ```ruby
-chat = TinyAgent.conversation
+chat = TinyAgent.agent(conversation: true)
 chat.ask("How much did I spend on rent?").text # => "900.00"
 chat.ask("And on groceries?").text             # => "132.40"
 chat.messages # => the questions, tool turns and answers so far
@@ -199,16 +198,18 @@ chat.messages # => the questions, tool turns and answers so far
 
 Each `ask` sends the whole history so far. A question that does not end
 `:ok` is left out of it: the next question goes on from the last good
-answer. The conversation lives in memory; keeping one across HTTP requests
-is up to the app (see [Exercises](#exercises)).
+answer. Such an agent holds the chat's state, so use one per chat, never
+one for the whole app. The history lives in memory; keeping it across HTTP
+requests is up to the app (see [Exercises](#exercises)). Without
+`conversation: true`, `messages` is always empty.
 
 How the pieces compare to a chat app:
 
 | In a chat app | In tiny_agent |
 |---|---|
 | The app and its connection, set up once | The adapter built by `TinyAgent.configure` |
-| A session | `TinyAgent.conversation` (an `Agent::Conversation`) |
-| One message and its answer | `conversation.ask`, which runs one `Agent::Run` |
+| A session | `TinyAgent.agent(conversation: true)` |
+| One message and its answer | `agent.ask`, which runs one `Agent::Run` |
 | The model calling tools until it answers | The loop in `Run#call` |
 
 ## Rails
@@ -430,8 +431,7 @@ for `localhost`; a mock request is for `example.org` by default.
 | Method | Returns |
 |---|---|
 | `configure(provider:, max_calls: 6, **provider_options)` or `configure(llm:, max_calls: 6)` | Sets up the gem. See [Configuration](#configuration). |
-| `agent` | A new `Agent` with the configured adapter and the current tools. |
-| `conversation` | A new `Agent::Conversation` on `agent`. |
+| `agent(conversation: false)` | A new `Agent` with the configured adapter and the current tools. |
 | `tools_module` | The `Tools` module, or `nil` when the app has none. |
 | `TOOLS_MODULE` | `:Tools`, the name of that module. |
 
@@ -439,17 +439,10 @@ for `localhost`; a mock request is for `example.org` by default.
 
 | Method | Returns |
 |---|---|
-| `new(llm:, toolbox: Toolbox.new([]), max_calls: 6)` | An agent. `llm` is any object with `chat(messages:, tools:)` returning a `Response`. |
-| `ask(question)` | A `Result`. Same as `run(question).call`. |
+| `new(llm:, toolbox: Toolbox.new([]), max_calls: 6, conversation: false)` | An agent. `llm` is any object with `chat(messages:, tools:)` returning a `Response`. |
+| `ask(question)` | A `Result`. With `conversation: true`, the question is sent after `messages`, and it and its answer are added to `messages` when the status is `:ok`. |
 | `run(question, history: [])` | An `Agent::Run`, not started. `history` is earlier messages to send before the question. |
-
-### `TinyAgent::Agent::Conversation`
-
-| Method | Returns |
-|---|---|
-| `new(agent)` | An empty conversation. |
-| `ask(question)` | A `Result`. Adds the question and its answer to `messages` when the status is `:ok`. |
-| `messages` | The history: an array of message hashes. |
+| `messages` | The conversation's history, an array of message hashes. Always empty without `conversation: true`. |
 
 ### `TinyAgent::Agent::Run`
 
@@ -508,8 +501,7 @@ Read the files in this order; each builds on the previous ones.
 | `lib/tiny_agent/toolbox.rb` | Finding a tool by name, and discovering every tool in a module by reflection. |
 | `lib/tiny_agent/agent/run.rb` | **The loop.** One run per question: call the model, run tools, record history, repeat. |
 | `lib/tiny_agent/result.rb` | Why the loop stopped, as a status the caller can act on. |
-| `lib/tiny_agent/agent.rb` | The configuration: adapter, tools, limits. Builds a run per question. |
-| `lib/tiny_agent/agent/conversation.rb` | A chat session: several questions that share one history. |
+| `lib/tiny_agent/agent.rb` | The configuration: adapter, tools, limits, and whether questions share a history. Builds a run per question. |
 | `lib/tiny_agent/providers/anthropic.rb` | An adapter: translates the gem's messages to the Anthropic Messages API and back. |
 | `lib/tiny_agent/providers.rb` | A factory that picks an adapter by name, and loads its SDK only when used. |
 | `lib/tiny_agent/configuration.rb`, `railtie.rb` | Wiring for apps, including Rails. |
@@ -564,9 +556,8 @@ These are the questions this code was shaped by. Each one has a commit in
 the history that shows the change.
 
 - **One responsibility per class.** `Agent` is configuration, `Run` is one
-  execution, `Conversation` carries history, `Toolbox` finds tools, `Tool`
-  runs itself and reports its own failure, `Result` interprets why the
-  model stopped.
+  execution, `Toolbox` finds tools, `Tool` runs itself and reports its own
+  failure, `Result` interprets why the model stopped.
 - **Its own message format.** The loop never sees `stop_reason` or
   `tool_use` blocks. An adapter translates both ways, so a second provider
   is a new adapter and nothing else.
@@ -585,14 +576,15 @@ the history that shows the change.
   module, so there is nothing to configure.
 - **Fail at boot, not on the first question.** A missing key, gem or
   setting raises in `TinyAgent.configure`, when the app starts.
-- **A new `Run` per question, a stateless `Agent`.** State of one question
-  (history, call count) lives in the run. The agent only holds the
-  configuration and builds runs with it, so it can serve many questions,
-  even at the same time.
-- **A conversation only carries history.** `Agent::Conversation` hands each
-  `Run` the earlier messages and keeps the new ones. It keeps them only when
-  the question ends `:ok`, so the history never ends with tool calls that
-  have no results, which the API would reject.
+- **A new `Run` per question.** State of one question (history, call
+  count) lives in the run. The agent only holds the configuration and
+  builds runs with it, so by default it can serve many questions, even at
+  the same time.
+- **A conversation is a setting, not a class.** `conversation: true` makes
+  the agent hand each `Run` the earlier messages and keep the new ones. The
+  trade-off: such an agent holds state, so it is one per chat, not one per
+  app. It keeps a question only when it ends `:ok`, so the history never
+  ends with tool calls that have no results, which the API would reject.
 - **Testable without the network.** `FakeLLM` is a scripted adapter; every
   test of the loop runs against it.
 
