@@ -1,4 +1,4 @@
-module <%= tool_module %>
+module Tools
   class <%= class_name %> < TinyAgent::Tool
     def name
       "<%= file_name %>"

@@ -104,13 +104,6 @@ class ToolGeneratorTest < Rails::Generators::TestCase
     assert_file "app/models/tools/get_balance.rb", /"TODO: describe what get_balance does."/
   end
 
-  def test_module_option_changes_the_module_and_the_path
-    run_generator %w[get_balance --module Agents::Tools --description Balance.]
-
-    assert_file "app/models/agents/tools/get_balance.rb", /module Agents::Tools/
-    assert_file "test/models/agents/tools/get_balance_test.rb", /class Agents::Tools::GetBalanceTest/
-  end
-
   def test_rejects_an_unknown_type
     # Thor prints a Thor::Error to stderr and stops before creating files.
     errors = capture(:stderr) { run_generator %w[get_balance --description Balance. --params id:float] }

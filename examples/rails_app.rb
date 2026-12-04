@@ -20,8 +20,9 @@ end
 require "action_controller/railtie"
 require "tiny_agent"
 
-# The tools: any TinyAgent::Tool subclass in this module is offered to the
-# model. In a regular app each one would be a file in app/models/tools/.
+# The tools: by convention, every TinyAgent::Tool subclass in a top-level
+# Tools module is offered to the model. In a regular app each one would be
+# a file in app/models/tools/.
 module Tools
   class FindCategory < TinyAgent::Tool
     IDS = {"groceries" => 7, "rent" => 3}
@@ -91,8 +92,7 @@ TinyAgent.configure(
   provider: "anthropic",
   model: "claude-sonnet-5-5",
   max_tokens: 16_000,
-  max_calls: 6,
-  tools: "Tools"
+  max_calls: 6
 )
 
 if __FILE__ == $PROGRAM_NAME

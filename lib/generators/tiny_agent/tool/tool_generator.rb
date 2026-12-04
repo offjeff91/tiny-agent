@@ -13,6 +13,9 @@ module TinyAgent
     # part empty to give a description to an optional parameter:
     # "note:string::Free text". The description may contain colons.
     #
+    # The tool goes to app/models/tools/, the Tools module where tiny_agent
+    # looks for tools by convention.
+    #
     # Whatever is not given as an option is asked in the terminal. Without a
     # terminal (a script, CI) nothing is asked and placeholders are used.
     #
@@ -25,7 +28,6 @@ module TinyAgent
 
       class_option :description, type: :string, desc: "What the model reads about the tool"
       class_option :params, type: :array, desc: "Parameters as name:type[:required][:description]"
-      class_option :module, type: :string, default: "Tools", desc: "Module that holds the app's tools"
 
       def collect_answers
         @tool_description = options[:description] || ask_description
@@ -33,20 +35,16 @@ module TinyAgent
       end
 
       def create_tool_file
-        template "tool.rb.tt", File.join("app/models", tool_module.underscore, "#{file_name}.rb")
+        template "tool.rb.tt", File.join("app/models/tools", "#{file_name}.rb")
       end
 
       def create_test_file
-        template "tool_test.rb.tt", File.join("test/models", tool_module.underscore, "#{file_name}_test.rb")
+        template "tool_test.rb.tt", File.join("test/models/tools", "#{file_name}_test.rb")
       end
 
       private
 
       attr_reader :tool_description, :parameters
-
-      def tool_module
-        options[:module]
-      end
 
       def interactive?
         $stdin.tty?

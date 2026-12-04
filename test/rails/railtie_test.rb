@@ -35,9 +35,10 @@ class RailtieTest < Minitest::Test
   end
 
   def teardown
-    %i[@llm @max_calls @tools].each do |name|
+    %i[@llm @max_calls].each do |name|
       TinyAgent.remove_instance_variable(name) if TinyAgent.instance_variable_defined?(name)
     end
+    Object.send(:remove_const, :Tools) if Object.const_defined?(:Tools)
   end
 
   def app_with(settings, yml: true)
@@ -53,7 +54,8 @@ class RailtieTest < Minitest::Test
 
   def test_configures_tiny_agent_from_the_yml_and_loads_the_tools_module
     llm = FakeLLM.new(FakeLLM.text("Hello"))
-    app = app_with({llm:, max_calls: 3, tools: "TestTools"})
+    Object.const_set(:Tools, TestTools)
+    app = app_with({llm:, max_calls: 3})
 
     TinyAgent::Railtie.setup(app)
 
@@ -62,7 +64,7 @@ class RailtieTest < Minitest::Test
     assert_equal ["boom", "echo"], llm.requests.first[:tools].map { |tool| tool[:name] }
   end
 
-  def test_without_tools_it_loads_nothing
+  def test_without_a_tools_module_it_loads_nothing
     app = app_with({llm: FakeLLM.new})
 
     TinyAgent::Railtie.setup(app)

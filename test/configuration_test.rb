@@ -5,9 +5,10 @@ require_relative "test_tools"
 
 class ConfigurationTest < Minitest::Test
   def teardown
-    %i[@llm @max_calls @tools].each do |name|
+    %i[@llm @max_calls].each do |name|
       TinyAgent.remove_instance_variable(name) if TinyAgent.instance_variable_defined?(name)
     end
+    Object.send(:remove_const, :Tools) if Object.const_defined?(:Tools)
   end
 
   def test_agent_before_configure_raises
@@ -41,15 +42,16 @@ class ConfigurationTest < Minitest::Test
     refute_same TinyAgent.agent, TinyAgent.agent
   end
 
-  def test_tools_names_the_module_whose_tools_the_agent_offers
+  def test_the_agent_offers_every_tool_in_the_tools_module
+    Object.const_set(:Tools, TestTools)
     llm = FakeLLM.new(FakeLLM.text("Hello"))
-    TinyAgent.configure(llm:, tools: "TestTools")
+    TinyAgent.configure(llm:)
     TinyAgent.agent.ask("Hi")
 
     assert_equal ["boom", "echo"], llm.requests.first[:tools].map { |tool| tool[:name] }
   end
 
-  def test_without_tools_the_agent_offers_none
+  def test_without_a_tools_module_the_agent_offers_none
     llm = FakeLLM.new(FakeLLM.text("Hello"))
     TinyAgent.configure(llm:)
     TinyAgent.agent.ask("Hi")
