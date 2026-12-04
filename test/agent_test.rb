@@ -136,7 +136,7 @@ class AgentTest < Minitest::Test
     assert_empty memory.traces
   end
 
-  def test_ask_publishes_the_trace_and_run_does_not
+  def test_ask_and_run_both_publish_their_trace
     agent = agent_with(FakeLLM.text("One"), FakeLLM.text("Two"))
 
     heard = Storytelling.listen do
@@ -144,7 +144,7 @@ class AgentTest < Minitest::Test
       agent.run("Run").call
     end
 
-    assert_equal ["Asked"], heard.map(&:question)
+    assert_equal ["Asked", "Run"], heard.map(&:question)
   end
 
   def test_pricing_reaches_the_trace

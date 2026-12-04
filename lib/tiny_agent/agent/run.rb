@@ -11,11 +11,15 @@ module TinyAgent
     # history is the messages of earlier questions, when the agent is a
     # conversation; the run copies it, so it never changes the caller's array.
     #
-    # trace records every model call and tool run with its duration, then
-    # how the run ended, even when the model call raises. pricing, when
+    # trace records every model call and tool run with its duration. The
+    # loop runs inside narrate (Storytelling::Narrator), which tells the
+    # trace how the run ended, even when the model call raises, and then
+    # publishes it for any TinyAgent.narrate block around it. pricing, when
     # given, lets the trace tell the cost. clock is for tests: anything
     # with call returning the current Time.
     class Run
+      include Storytelling::Narrator
+
       # The history of this question (with the model's final answer once it
       # is done), the number of model calls, and the record of the run.
       attr_reader :messages, :turns, :trace
@@ -31,17 +35,14 @@ module TinyAgent
       end
 
       def call
-        response = send_message
-        while expecting_tool?(response)
-          return finish(Result.new(status: :turn_limit, text: "")) if turns >= max_calls
-          add_tool_turn(response, run_tools(response))
+        narrate(trace, clock:) do
           response = send_message
+          while expecting_tool?(response) && turns < max_calls
+            add_tool_turn(response, run_tools(response))
+            response = send_message
+          end
+          conclude(response)
         end
-        add_answer(response) if response.stop == :done
-        finish(Result.from(response))
-      rescue => e
-        trace.finish(:error, at: clock.call, error: "#{e.class}: #{e.message}")
-        raise
       end
 
       private
@@ -56,9 +57,11 @@ module TinyAgent
         response
       end
 
-      def finish(result)
-        trace.finish(result.status, at: clock.call)
-        result
+      # Why the loop stopped. A model that still wants tools hit max_calls.
+      def conclude(response)
+        return Result.new(status: :turn_limit, text: "") if expecting_tool?(response)
+        add_answer(response) if response.stop == :done
+        Result.from(response)
       end
 
       def expecting_tool?(response)

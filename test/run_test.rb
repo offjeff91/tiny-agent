@@ -155,12 +155,19 @@ class RunTest < Minitest::Test
     assert_equal :turn_limit, run.trace.status
   end
 
+  def test_publishes_the_trace_when_it_ends
+    run = run_with(FakeLLM.text("Hello"))
+
+    assert_equal [run.trace], Storytelling.listen { run.call }
+  end
+
   def test_a_model_call_that_raises_is_recorded_and_raised_again
     llm = Object.new
     def llm.chat(**) = raise(IOError, "connection reset")
     run = TinyAgent::Agent::Run.new("Hi", llm:, toolbox: @toolbox, max_calls: 6, clock: FakeClock.new)
 
-    assert_raises(IOError) { run.call }
+    heard = Storytelling.listen { assert_raises(IOError) { run.call } }
+    assert_equal [run.trace], heard
     assert_equal :error, run.trace.status
     assert_equal "IOError: connection reset", run.trace.error
     assert run.trace.finished_at

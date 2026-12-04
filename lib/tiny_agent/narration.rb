@@ -9,8 +9,9 @@ module TinyAgent
   #   puts narration   # the story of each question, then the totals
   #   narration.value  # what the block returned
   #
-  # The code in the block needs no setting: Agent#ask publishes each trace,
-  # and the block listens (Storytelling.listen).
+  # The code in the block needs no setting: every Run publishes its trace
+  # when it ends (Storytelling::Narrator), and the block listens
+  # (Storytelling.listen).
   def self.narrate
     value = nil
     heard = Storytelling.listen { value = yield }

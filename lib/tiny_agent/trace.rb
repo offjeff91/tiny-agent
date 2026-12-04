@@ -43,6 +43,15 @@ module TinyAgent
       @error = error
     end
 
+    # What Storytelling::Narrator tells the trace when the run ends.
+    def finished(result, at:)
+      finish(result.status, at:)
+    end
+
+    def failed(error, at:)
+      finish(:error, at:, error: "#{error.class}: #{error.message}")
+    end
+
     def model_calls
       steps.grep(ModelCall)
     end
