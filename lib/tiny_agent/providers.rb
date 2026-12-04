@@ -7,6 +7,8 @@ module TinyAgent
 
     class MissingDependency < StandardError; end
 
+    class MissingApiKey < StandardError; end
+
     def self.build(name, **options)
       case name.to_s
       when "anthropic" then Anthropic.new(**options)

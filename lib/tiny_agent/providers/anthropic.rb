@@ -9,7 +9,11 @@ module TinyAgent
     # Inside this class, Anthropic means this adapter; the SDK is ::Anthropic.
     class Anthropic
       STOPS = {end_turn: :done, tool_use: :tool_use, max_tokens: :truncated, refusal: :refused}
+      MISSING_KEY = "ANTHROPIC_API_KEY is not set: export it or pass api_key: to the anthropic provider"
 
+      # api_key defaults to ENV["ANTHROPIC_API_KEY"]; without either, building
+      # the adapter raises MissingApiKey, so a missing key stops the app at
+      # boot instead of failing on the first question.
       # client is for tests: anything that responds to messages.create like ::Anthropic::Client.
       def initialize(model:, max_tokens: 16_000, api_key: nil, client: nil)
         @model = model
@@ -29,7 +33,8 @@ module TinyAgent
 
       def build_client(api_key)
         require_sdk
-        return ::Anthropic::Client.new if api_key.nil? # reads ANTHROPIC_API_KEY
+        api_key ||= ENV["ANTHROPIC_API_KEY"]
+        raise MissingApiKey, MISSING_KEY if api_key.to_s.strip.empty?
         ::Anthropic::Client.new(api_key:)
       end
 
