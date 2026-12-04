@@ -7,7 +7,7 @@ PATH
   remote: .
   specs:
     tiny_agent (0.1.0)
-      storytelling (~> 0.13)
+      storytelling (~> 0.14)
 
 GEM
   remote: https://rubygems.org/
