@@ -1,0 +1,26 @@
+module <%= tool_module %>
+  class <%= class_name %> < TinyAgent::Tool
+    def name
+      "<%= file_name %>"
+    end
+
+    def description
+      <%= tool_description.inspect %>
+    end
+
+    def input_schema
+      <%= input_schema_source %>
+    end
+
+<% if parameters.any? -%>
+    # input is a hash with symbol keys: <%= parameter_names %>.
+<% else -%>
+    # input is an empty hash: this tool takes no parameters.
+<% end -%>
+    # The return value goes back to the model as text. Until this method is
+    # written, calling the tool gives the model an error result.
+    def call(input)
+      raise "<%= file_name %> is not implemented yet"
+    end
+  end
+end

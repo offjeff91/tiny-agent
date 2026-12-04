@@ -7,6 +7,6 @@ Gem::Specification.new do |spec|
   spec.authors = ["Jefferson Fernandes"]
   spec.required_ruby_version = ">= 3.2"
 
-  spec.files = Dir["lib/**/*.rb"]
+  spec.files = Dir["lib/**/*.rb", "lib/**/*.tt"]
   spec.require_paths = ["lib"]
 end

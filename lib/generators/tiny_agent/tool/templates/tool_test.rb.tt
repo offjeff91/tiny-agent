@@ -1,0 +1,11 @@
+require "test_helper"
+
+class <%= tool_module %>::<%= class_name %>Test < ActiveSupport::TestCase
+  test "is offered to the model as <%= file_name %>" do
+    assert_equal "<%= file_name %>", <%= tool_module %>::<%= class_name %>.new.definition[:name]
+  end
+
+  test "call" do
+    skip "write <%= tool_module %>::<%= class_name %>#call, then test what it returns"
+  end
+end
