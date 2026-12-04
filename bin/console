@@ -1,0 +1,7 @@
+#!/usr/bin/env ruby
+# An irb session with tiny_agent loaded, like rails console for this gem.
+require "bundler/setup"
+require "tiny_agent"
+require "irb"
+
+IRB.start(__FILE__)

@@ -2,7 +2,7 @@
 
 source "https://rubygems.org"
 
-gem "anthropic", "~> 2.17"
+gemspec
 
 group :development do
   gem "minitest", "~> 5.25"

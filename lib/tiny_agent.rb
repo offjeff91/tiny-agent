@@ -1,4 +1,5 @@
 require "anthropic"
+require_relative "tiny_agent/version"
 
 module TinyAgent
   MODEL = "claude-opus-5-5"
