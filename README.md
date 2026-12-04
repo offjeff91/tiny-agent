@@ -2,10 +2,11 @@
 
 A small LLM agent loop in plain Ruby, written to be read.
 
-The whole library is about 1,020 lines. It is meant for learning how an agent
-works inside: how the loop decides to keep going, how tool calls travel
-between the model and your code, and where a provider such as Anthropic
-plugs in. Read it in an afternoon, run the tests, change things.
+The whole library is about 910 lines, plus 180 of `storytelling`, the part
+that tells what happened and could be a gem of its own. It is meant for
+learning how an agent works inside: how the loop decides to keep going, how
+tool calls travel between the model and your code, and where a provider
+such as Anthropic plugs in. Read it in an afternoon, run the tests, change things.
 
 > **Not for production.** If you need a maintained, multi-provider LLM
 > library for Ruby or Rails, use [RubyLLM](https://rubyllm.com). tiny_agent
@@ -289,8 +290,9 @@ narration.cost     # the sum, or nil without pricing
 narration.value    # what the block returned
 ```
 
-`ask` publishes each trace with `Storytelling.publish`, and `narrate`
-listens with `Storytelling.listen`, which knows nothing about agents. The
+Every `Run` publishes its trace when it ends, so a run built with
+`agent.run` is heard as well as `ask`. `narrate` listens with
+`Storytelling.listen`, which knows nothing about agents. The
 listeners live in fiber storage, so in a web server each request hears only
 its own questions, and a thread started inside the block is heard too.
 Blocks may nest: each hears what happens inside it. A question that raises
@@ -360,7 +362,8 @@ Limits worth knowing:
   saved, not on a timer. Each save reads and rewrites the whole file, which
   is fine for a study gem and slow for thousands of traces a day.
 - **`agent.run(...).call` records nothing.** Only `ask` calls the
-  recorders; a run you build yourself is yours to inspect.
+  recorders; a run you build yourself is yours to inspect, and a
+  `TinyAgent.narrate` block around it still hears it.
 
 ## Rails
 
@@ -660,7 +663,7 @@ Every message in a history is one of three hashes:
 
 | Class | Methods |
 |---|---|
-| `Trace` | `question`, `history_size`, `status`, `error`, `started_at`, `finished_at`, `steps`, `model_calls`, `tool_runs`, `duration`, `usage`, `cost`, `story`, `to_h`, `Trace.from_h(hash)`. |
+| `Trace` | `question`, `history_size`, `status`, `error`, `started_at`, `finished_at`, `steps`, `model_calls`, `tool_runs`, `duration`, `usage`, `cost`, `story`, `to_h`, `Trace.from_h(hash)`; `finished(result, at:)` and `failed(error, at:)`, for `narrate`. |
 | `Trace::ModelCall` | `duration`, `stop`, `text`, `tool_calls`, `usage`. |
 | `Trace::ToolRun` | `duration`, `name`, `input`, `content`, `error`. |
 | `Story` | `Story.new(trace).to_s`, the plain-English text; `trace.story` is the short way. A `Storytelling::Story`. |
@@ -669,6 +672,7 @@ Every message in a history is one of three hashes:
 | `Storytelling.listen { ... }` | Runs the block; returns everything published while it ran. |
 | `Storytelling.publish(subject)` | Hands `subject` to every block listening now. |
 | `Storytelling::Format` | `quote`, `cut`, `seconds`, `number`, `plural`, as module methods or, included, private ones. |
+| `Storytelling::Narrator` | Private `narrate(subject, clock:) { ... }`: runs the work, then `subject.finished(value, at:)` or `subject.failed(error, at:)`, then publishes `subject`. |
 | `Recorders::Memory` | `new(limit: 100)`, `record(trace)`, `traces`, `last`. |
 | `Recorders::Log` | `new(logger = Logger.new($stdout))`, `record(trace)`. |
 | `Recorders::JsonLines` | `new(path, keep_for: nil)`, `record(trace)`, `traces` (oldest first), `path`. |
@@ -722,38 +726,42 @@ ask(question)
   └─ Run.new(question, history)             messages = history + [user question]
        ├─ llm.chat(messages, tools) ──────▶ Response
        │
-       ├─ response.stop == :tool_use ?
-       │     no  ─▶ record the answer if :done
-       │            Result.from(response)   :ok, :truncated, :refused, :unexpected_stop
-       │     yes ─▶ calls >= max_calls ?
-       │              yes ─▶ Result :turn_limit
-       │              no  ─▶ run each ToolCall ─▶ ToolResult
-       │                     record assistant + tool messages
-       │                     └─ back to llm.chat
+       ├─ response.stop == :tool_use and calls < max_calls ?
+       │     yes ─▶ run each ToolCall ─▶ ToolResult
+       │            record assistant + tool messages
+       │            └─ back to llm.chat
+       │     no  ─▶ still :tool_use ?   yes ─▶ Result :turn_limit
+       │                                no  ─▶ record the answer if :done
+       │                                       Result.from(response)   :ok, :truncated, :refused, :unexpected_stop
+       └─ narrate: the trace hears how it ended, then is published
 ```
 
 The loop itself is a few lines in `Agent::Run#call`:
 
 ```ruby
 def call
-  response = send_message
-  while expecting_tool?(response)
-    return finish(Result.new(status: :turn_limit, text: "")) if turns >= max_calls
-    add_tool_turn(response, run_tools(response))
+  narrate(trace, clock:) do
     response = send_message
+    while expecting_tool?(response) && turns < max_calls
+      add_tool_turn(response, run_tools(response))
+      response = send_message
+    end
+    conclude(response)
   end
-  add_answer(response) if response.stop == :done
-  finish(Result.from(response))
-rescue => e
-  trace.finish(:error, at: clock.call, error: "#{e.class}: #{e.message}")
-  raise
 end
 ```
 
-`send_message` and `run_tools` time each step and add it to the trace;
-`finish` writes the status on the trace and returns the result. The
-`rescue` records the error and raises it again: the trace sees the failure,
-the caller still gets it.
+The loop has no telling in it. `send_message` and `run_tools` time each
+step and add it to the trace; `conclude` turns the last response into a
+`Result`. `narrate`, from `Storytelling::Narrator`, does the rest: when the
+block returns, it calls `trace.finished(result, at:)`; when it raises,
+`trace.failed(error, at:)` and raises again, so the trace sees the failure
+and the caller still gets it. Either way it then publishes the trace.
+
+The block must end with its value. A `return` inside it would leave
+`narrate` before telling the trace how it ended, so `narrate` raises
+`Storytelling::Narrator::Unfinished` instead. That is why the turn limit
+is part of the `while` condition and not an early `return`.
 
 ### What happens when things go wrong
 
@@ -765,7 +773,7 @@ the caller still gets it.
 | The reply was cut off by the token limit | `Result.from` | `:truncated`, with the partial text. No tools run. |
 | The model refused | `Result.from` | `:refused`. |
 | The model keeps asking for tools | `Agent::Run` | `:turn_limit` after `max_calls` calls (6 by default). |
-| The adapter raises (network, rate limit) | `Agent::Run` records it, `Agent#ask` re-raises | The trace ends `:error` with the message and is recorded; the caller gets the exception. |
+| The adapter raises (network, rate limit) | `narrate` in `Agent::Run` records it and re-raises | The trace ends `:error` with the message and is recorded; the caller gets the exception. |
 | A recorder raises | `Agent#ask` | A warning; the answer is returned anyway. |
 
 ### Design decisions worth discussing
@@ -814,8 +822,9 @@ the history that shows the change.
   checks that `storytelling/` uses nothing of the agent, so it can become
   a gem once a second user needs it.
 - **Narrate is publish and listen.** The code that asks does not know it is
-  heard, as with `ActiveSupport::Notifications`: `ask` publishes, a block
-  listens. Fiber storage, not a global, holds the listeners, so concurrent
+  heard, as with `ActiveSupport::Notifications`: each run publishes from
+  inside its own `narrate`, a block listens. The loop holds the work only;
+  how the story starts and ends is `narrate`'s job. Fiber storage, not a global, holds the listeners, so concurrent
   requests do not hear each other.
 - **Recorders are duck-typed.** Anything with `record(trace)` works: a
   class, an object, an Active Record model. The gem's three cover the
