@@ -42,7 +42,8 @@ end
 
 App.initialize!
 
-# max_tokens (16_000) and max_calls (6) keep their defaults.
-TinyAgent.configure(provider: "anthropic", api_key: ENV["ANTHROPIC_API_KEY"], model: "claude-sonnet-5-5")
+# max_tokens (16_000) and max_calls (6) keep their defaults. log: true
+# prints the story of each question: its steps, time and tokens.
+TinyAgent.configure(provider: "anthropic", api_key: ENV["ANTHROPIC_API_KEY"], model: "claude-sonnet-5-5", log: true)
 
 Rackup::Server.start(app: App, Port: 3000) if __FILE__ == $PROGRAM_NAME
