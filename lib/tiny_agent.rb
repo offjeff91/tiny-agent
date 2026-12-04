@@ -50,7 +50,10 @@ module TinyAgent
     )
   ])
 
-  class Client
+  # What ask returns. status is :ok, or the reason there is no complete answer.
+  Result = Struct.new(:status, :text)
+
+  class Agent
     attr_reader :client, :max_tokens, :toolbox, :model
     attr_accessor :messages
 
@@ -65,7 +68,20 @@ module TinyAgent
       @messages = []
       response = send_simple_message!(question)
       response = send_tool_message!(response) while expecting_tool?(response)
-      response
+      finish(response)
+    end
+
+    def finish(response)
+      case response.stop_reason
+      when :end_turn then Result.new(status: :ok, text: text_of(response))
+      when :max_tokens then Result.new(status: :truncated, text: text_of(response))
+      when :refusal then Result.new(status: :refused, text: "")
+      else Result.new(status: :unexpected_stop, text: "")
+      end
+    end
+
+    def text_of(response)
+      response.content.select { |block| block.type == :text }.map(&:text).join
     end
 
     def send_message!
