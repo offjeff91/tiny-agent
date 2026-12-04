@@ -12,8 +12,9 @@ module TinyAgent
       @max_calls = max_calls
     end
 
-    def ask(question)
-      @last_run = Run.new(question, llm:, toolbox:, max_calls:)
+    # history is the messages of earlier questions; a Conversation passes it.
+    def ask(question, history: [])
+      @last_run = Run.new(question, llm:, toolbox:, max_calls:, history:)
       last_run.call
     end
 

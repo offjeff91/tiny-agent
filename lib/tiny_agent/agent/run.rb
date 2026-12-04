@@ -7,15 +7,19 @@ module TinyAgent
     #   {role: :user, text:}
     #   {role: :assistant, text:, tool_calls: [ToolCall]}
     #   {role: :tool, results: [ToolResult]}
+    #
+    # history is the messages of earlier questions, when the run continues a
+    # Conversation; the run copies it, so it never changes the caller's array.
     class Run
-      # The messages sent so far and the number of model calls, for inspection.
+      # The history of this question (with the model's final answer once it
+      # is done) and the number of model calls, for inspection.
       attr_reader :messages, :turns
 
-      def initialize(question, llm:, toolbox:, max_calls:)
+      def initialize(question, llm:, toolbox:, max_calls:, history: [])
         @llm = llm
         @toolbox = toolbox
         @max_calls = max_calls
-        @messages = [{role: :user, text: question}]
+        @messages = history + [{role: :user, text: question}]
         @turns = 0
       end
 
@@ -26,6 +30,7 @@ module TinyAgent
           add_tool_turn(response, run_tools(response))
           response = send_message
         end
+        add_answer(response) if response.stop == :done
         Result.from(response)
       end
 
@@ -50,6 +55,11 @@ module TinyAgent
       def add_tool_turn(response, tool_results)
         messages << {role: :assistant, text: response.text, tool_calls: response.tool_calls}
         messages << {role: :tool, results: tool_results}
+      end
+
+      # Records the final answer, so a conversation can send it back next time.
+      def add_answer(response)
+        messages << {role: :assistant, text: response.text, tool_calls: []}
       end
     end
   end

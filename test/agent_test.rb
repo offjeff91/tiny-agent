@@ -134,7 +134,7 @@ class AgentTest < Minitest::Test
 
     agent.ask("Hi")
 
-    assert_equal [{role: :user, text: "Hi"}], agent.messages
+    assert_equal [{role: :user, text: "Hi"}, {role: :assistant, text: "Hello", tool_calls: []}], agent.messages
     assert_equal 1, agent.turns
   end
 end
