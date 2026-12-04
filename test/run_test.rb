@@ -144,6 +144,8 @@ class RunTest < Minitest::Test
   def test_the_trace_counts_the_history_sent_before_the_question
     run = run_with(FakeLLM.text("Done"), history: [user("Before"), answer("Answer")])
 
+    run.call
+
     assert_equal 2, run.trace.history_size
   end
 
@@ -158,7 +160,13 @@ class RunTest < Minitest::Test
   def test_publishes_the_trace_when_it_ends
     run = run_with(FakeLLM.text("Hello"))
 
-    assert_equal [run.trace], Storytelling.listen { run.call }
+    heard = Storytelling.listen { run.call }
+
+    assert_equal [run.trace], heard
+  end
+
+  def test_there_is_no_trace_before_the_run_starts
+    assert_nil run_with(FakeLLM.text("Hello")).trace
   end
 
   def test_a_model_call_that_raises_is_recorded_and_raised_again

@@ -11,49 +11,59 @@ module TinyAgent
     # history is the messages of earlier questions, when the agent is a
     # conversation; the run copies it, so it never changes the caller's array.
     #
-    # trace records every model call and tool run with its duration. The
-    # loop runs inside narrate (Storytelling::Narrator), which tells the
-    # trace how the run ended, even when the model call raises, and then
-    # publishes it for any TinyAgent.narrate block around it. pricing, when
-    # given, lets the trace tell the cost. clock is for tests: anything
-    # with call returning the current Time.
+    # The run declares its story and storytelling keeps it (see
+    # Storytelling::Narrated): call is the story, recorded in a Trace built
+    # when it starts; each send_message and run_tool is a step, timed and
+    # turned into a ModelCall or ToolRun. The trace hears how the run ended,
+    # even when the model call raises, and is published for any
+    # TinyAgent.narrate block around it. The run only gives what code cannot
+    # show: the question, the history size and the pricing. clock is for
+    # tests: anything with call returning the current Time.
     class Run
-      include Storytelling::Narrator
+      extend Storytelling::Narrated
+
+      narrates :call, as: Trace, reader: :trace, clock: :clock,
+        with: -> { {question:, history_size:, pricing:} }
+      step :send_message, as: Trace::ModelCall
+      step :run_tool, as: Trace::ToolRun
 
       # The history of this question (with the model's final answer once it
-      # is done), the number of model calls, and the record of the run.
-      attr_reader :messages, :turns, :trace
+      # is done) and the number of model calls. trace, the record of the
+      # run, is there once call has started.
+      attr_reader :messages, :turns
 
       def initialize(question, llm:, toolbox:, max_calls:, history: [], pricing: nil, clock: -> { Time.now })
         @llm = llm
         @toolbox = toolbox
         @max_calls = max_calls
         @clock = clock
+        @question = question
+        @history_size = history.size
+        @pricing = pricing
         @messages = history + [{role: :user, text: question}]
         @turns = 0
-        @trace = Trace.new(question:, history_size: history.size, pricing:, started_at: clock.call)
       end
 
       def call
-        narrate(trace, clock:) do
+        response = send_message
+        while expecting_tool?(response) && turns < max_calls
+          add_tool_turn(response, response.tool_calls.map { |call| run_tool(call) })
           response = send_message
-          while expecting_tool?(response) && turns < max_calls
-            add_tool_turn(response, run_tools(response))
-            response = send_message
-          end
-          conclude(response)
         end
+        conclude(response)
       end
 
       private
 
-      attr_reader :llm, :toolbox, :max_calls, :clock
+      attr_reader :llm, :toolbox, :max_calls, :clock, :question, :history_size, :pricing
 
       def send_message
         @turns += 1
-        response, duration = timed(clock:) { llm.chat(messages:, tools: toolbox.definitions) }
-        trace.add_model_call(response, duration:)
-        response
+        llm.chat(messages:, tools: toolbox.definitions)
+      end
+
+      def run_tool(call)
+        toolbox.find(call.name).result_for(call)
       end
 
       # Why the loop stopped. A model that still wants tools hit max_calls.
@@ -65,14 +75,6 @@ module TinyAgent
 
       def expecting_tool?(response)
         response.stop == :tool_use
-      end
-
-      def run_tools(response)
-        response.tool_calls.map do |call|
-          result, duration = timed(clock:) { toolbox.find(call.name).result_for(call) }
-          trace.add_tool_run(call, result, duration:)
-          result
-        end
       end
 
       # Records the model's tool calls and the message that answers them.

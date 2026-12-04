@@ -45,7 +45,7 @@ module TinyAgent
       @messages = question_run.messages if keep && result.status == :ok
       result
     ensure
-      Storytelling::Recorders.record(question_run.trace, to: recorders) if question_run
+      Storytelling::Recorders.record(question_run.trace, to: recorders) if question_run&.trace
     end
 
     private
