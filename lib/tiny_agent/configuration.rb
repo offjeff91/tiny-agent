@@ -34,14 +34,14 @@ module TinyAgent
       ignored.unshift(:provider) if provider
       raise ArgumentError, "llm: replaces the provider settings; remove #{ignored.join(", ")}" if ignored.any?
     end
+    # Checked here too, to name this method's keys rather than build's.
     raise ArgumentError, "keep_traces_for: needs traces: to know which file to clean" if keep_traces_for && !traces
 
     @llm = llm || Providers.build(provider, **provider_options)
     @max_calls = max_calls
     @pricing = pricing && Trace::Pricing.new(**pricing)
-    @recorders = recorders.dup
-    @recorders << Storytelling::Recorders::Log.new(logger || Logger.new($stdout), tag: "tiny_agent") if log
-    @recorders << Storytelling::Recorders::JsonLines.new(traces, keep_for: keep_traces_for, load: Trace.method(:from_h)) if traces
+    @recorders = recorders + Storytelling::Recorders.build(log:, logger:, tag: "tiny_agent",
+      file: traces, keep_for: keep_traces_for, load: Trace.method(:from_h))
   end
 
   # The Tools module, or nil when the app has none.

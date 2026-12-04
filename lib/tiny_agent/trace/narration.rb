@@ -10,26 +10,19 @@ module TinyAgent
   #   narration.value  # what the block returned
   #
   # The code in the block needs no setting: every Run publishes its trace
-  # when it ends (Storytelling::Narrator), and the block listens
-  # (Storytelling.listen).
-  def self.narrate
-    value = nil
-    heard = Storytelling.listen { value = yield }
-    Trace::Narration.new(heard.grep(Trace), value:)
+  # when it ends (Storytelling::Narrator), and narrate listens for traces
+  # (Storytelling::Narration).
+  def self.narrate(&block)
+    Trace::Narration.narrate(only: Trace, &block)
   end
 
   class Trace
-    # The traces of the questions asked inside one narrate block, and the
-    # block's value.
-    class Narration
+    # Storytelling's Narration of the traces heard in a block, with the
+    # questions' totals: time, tokens and cost.
+    class Narration < Storytelling::Narration
       include Storytelling::Format
 
-      attr_reader :traces, :value
-
-      def initialize(traces, value: nil)
-        @traces = traces
-        @value = value
-      end
+      def traces = subjects
 
       def duration
         traces.sum { |trace| trace.duration || 0 }
@@ -45,18 +38,15 @@ module TinyAgent
         costs.sum unless costs.empty?
       end
 
-      def to_s
-        return "No questions were asked." if traces.empty?
-        [*traces.map(&:story), totals].join("\n\n")
-      end
-
       private
 
-      def totals
+      def summary
         parts = ["In total: #{plural(traces.size, "question")}", seconds(duration), "#{number(usage.total)} tokens"]
         parts << format("cost $%.4f", cost) if cost
         "#{parts.join(", ")}."
       end
+
+      def nothing_told = "No questions were asked."
     end
   end
 end
