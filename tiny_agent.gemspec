@@ -7,9 +7,9 @@ Gem::Specification.new do |spec|
   spec.authors = ["Jefferson Fernandes"]
   spec.required_ruby_version = ">= 3.2"
 
-  spec.files = Dir["lib/**/*.rb", "lib/**/*.tt"]
+  spec.files = Dir["lib/**/*.rb", "lib/**/*.tt", "lib/**/*.yml"]
   spec.require_paths = ["lib"]
 
   # Tells, listens to and records what each question did.
-  spec.add_dependency "storytelling", "~> 0.7"
+  spec.add_dependency "storytelling", "~> 0.8"
 end

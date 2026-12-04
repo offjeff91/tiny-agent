@@ -58,14 +58,12 @@ Storytelling.tell TinyAgent::Agent::Run do
     result.error ? "#{ran}. It failed: #{cut(result.content)}" : "#{ran}: #{cut(result.content)}"
   end
 
-  outcome by: :status,
-    ok: ->(_) { "Answer: #{quote(last_text)}" },
-    truncated: ->(_) { "Cut off at the token limit. Partial answer: #{quote(last_text)}" },
-    refused: "The model refused to answer.",
-    turn_limit: ->(_) { "Stopped after #{plural(calls(:send_message).size, "model call")}: the model still wanted tools." },
-    unexpected_stop: "Stopped: the model stopped for a reason the gem does not know.",
-    error: ->(message) { "Failed: #{message}" },
-    running: "Still running."
+  # The sentences are in storytelling.en.yml, under outcome:; these are
+  # the values their %{...} parts can use.
+  texts "storytelling.en.yml"
+  outcome by: :status, with: -> {
+    {answer: quote(last_text), model_calls: plural(calls(:send_message).size, "model call"), error: chronicle.error}
+  }
 
   total :input_tokens, from: :send_message, by: ->(response) { response.usage.input_tokens }
   total :output_tokens, from: :send_message, by: ->(response) { response.usage.output_tokens }
