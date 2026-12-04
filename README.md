@@ -126,7 +126,7 @@ module Tools
 
     def input_schema
       {type: "object",
-       properties: {category_id: {type: "integer", description: "Id from find_category"}},
+       properties: {category_id: {type: "integer", description: "3 is rent, 7 is groceries"}},
        required: ["category_id"]}
     end
 
@@ -256,16 +256,21 @@ after each code reload in development):
 3. Eager loads the `Tools` namespace. Zeitwerk loads a class only when it is
    first used, and the toolbox can only find classes that are loaded.
 
-Then, anywhere in the app:
+Then, anywhere in the app. For a JSON endpoint:
 
 ```ruby
-class QuestionsController < ApplicationController
+class QuestionsController < ActionController::API
   def create
     result = TinyAgent.agent.ask(params.require(:question))
     render json: {status: result.status, text: result.text}
   end
 end
 ```
+
+It inherits from `ActionController::API` on purpose. In a full Rails app,
+`ApplicationController` checks a CSRF token on every POST, so a client
+without one, like `curl`, gets `422`. From a form in your own pages,
+`ApplicationController` is the right parent.
 
 ## The tool generator
 
