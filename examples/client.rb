@@ -16,6 +16,7 @@
 # through the Gemfile.
 require "bundler/setup"
 require "tiny_agent"
+require "tiny_agent/storytelling" # TinyAgent.narrate, stories, costs and saved traces
 require "tmpdir"
 
 # The user's data, and the tools that read it.
@@ -149,8 +150,8 @@ model = real ? TinyAgent::Providers.build("anthropic", model: "claude-sonnet-5-5
 traces = File.join(Dir.tmpdir, "tiny_agent_client.jsonl")
 
 # Example prices, in dollars per million tokens; check your provider's.
-TinyAgent.configure(llm: Narrated.new(model),
-  pricing: {input_per_million: 3.0, output_per_million: 15.0},
+TinyAgent.configure(llm: Narrated.new(model))
+TinyAgent::Telling.configure(pricing: {input_per_million: 3.0, output_per_million: 15.0},
   traces:, keep_traces_for: 7)
 
 # keep: true makes it a conversation: each question goes with the earlier ones.

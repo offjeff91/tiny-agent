@@ -5,10 +5,12 @@ module TinyAgent
   # Tools module (app/models/tools/): Zeitwerk loads a class only on first
   # use, and Toolbox.from_namespace finds only classes already loaded.
   #
-  # log: true writes to Rails.logger, and a traces: file is relative to the
-  # app's root, so "log/tiny_agent.jsonl" lands in the app's log folder.
-  # recorders: lists class names, since YAML cannot hold objects; each
-  # class must answer record(trace) itself, like an Active Record model.
+  # A telling: section, when there is one, goes to TinyAgent::Telling, and
+  # loads it (lib/tiny_agent/storytelling.rb). There log: true writes to
+  # Rails.logger, and a traces: file is relative to the app's root, so
+  # "log/tiny_agent.jsonl" lands in the app's log folder. recorders: lists
+  # class names, since YAML cannot hold objects; each class must answer
+  # record(trace) itself, like an Active Record model.
   class Railtie < Rails::Railtie
     # to_prepare runs at boot and again after each code reload in development.
     config.to_prepare { Railtie.setup(Rails.application) }
@@ -17,11 +19,18 @@ module TinyAgent
       return unless app.root.join("config", "tiny_agent.yml").exist?
 
       settings = app.config_for(:tiny_agent).to_h
-      settings[:traces] = app.root.join(settings[:traces]).to_s if settings[:traces]
-      settings[:recorders] = settings[:recorders].map { |name| Object.const_get(name) } if settings[:recorders]
-      TinyAgent.configure(logger: Rails.logger, **settings)
+      telling = settings.delete(:telling)
+      TinyAgent.configure(**settings)
+      tell(app, telling.to_h) if telling
       tools = TinyAgent.tools_module
       app.autoloaders.main.eager_load_namespace(tools) if tools
+    end
+
+    def self.tell(app, telling)
+      require "tiny_agent/storytelling"
+      telling[:traces] = app.root.join(telling[:traces]).to_s if telling[:traces]
+      telling[:recorders] = telling[:recorders].map { |name| Object.const_get(name) } if telling[:recorders]
+      Telling.configure(logger: Rails.logger, **telling)
     end
   end
 end

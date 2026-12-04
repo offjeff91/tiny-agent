@@ -71,7 +71,7 @@ class RailtieTest < Minitest::Test
   end
 
   def test_a_traces_file_is_relative_to_the_app_root
-    app = app_with({llm: FakeLLM.new(FakeLLM.text("Hello")), traces: "log/tiny_agent.jsonl"})
+    app = app_with({llm: FakeLLM.new(FakeLLM.text("Hello")), telling: {traces: "log/tiny_agent.jsonl"}})
 
     TinyAgent::Railtie.setup(app)
     TinyAgent.agent.ask("Hi")
@@ -86,7 +86,7 @@ class RailtieTest < Minitest::Test
       def self.record(trace) = traces << trace
     end
     Object.const_set(:TraceRecord, recorder)
-    app = app_with({llm: FakeLLM.new(FakeLLM.text("Hello")), recorders: ["TraceRecord"]})
+    app = app_with({llm: FakeLLM.new(FakeLLM.text("Hello")), telling: {recorders: ["TraceRecord"]}})
 
     TinyAgent::Railtie.setup(app)
     TinyAgent.agent.ask("Hi")

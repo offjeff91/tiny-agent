@@ -126,7 +126,7 @@ class RunTest < Minitest::Test
   end
 
   def test_the_trace_tells_how_the_run_ended_and_its_totals
-    TinyAgent.configure(llm: FakeLLM.new, pricing: {input_per_million: 3.0, output_per_million: 15.0})
+    TinyAgent::Telling.configure(pricing: {input_per_million: 3.0, output_per_million: 15.0})
     run = run_with(TinyAgent::Response.new(stop: :done, text: "Hello", usage: usage(1_000, 100)))
 
     run.call

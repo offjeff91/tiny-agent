@@ -17,33 +17,18 @@ module TinyAgent
   # such as a fake one in tests; provider settings next to it would be
   # ignored, so they raise instead.
   #
-  # The rest says how to tell each question, with keys that fit in a YAML
-  # file. They are kept as they are, in telling, for the storytelling
-  # script (lib/tiny_agent/storytelling.rb), which does the rest:
-  #   pricing          {input_per_million:, output_per_million:}, to show costs
-  #   log              true to write each question's story to logger
-  #   logger           where log writes; $stdout by default, Rails.logger in Rails
-  #   traces           a file to save every trace in, one JSON line each
-  #   keep_traces_for  days to keep saved traces; without it, they are all kept
-  #   recorders        more recorders, any objects with record(trace)
-
-  def self.configure(provider: nil, llm: nil, max_calls: 6, pricing: nil, log: false, logger: nil,
-    traces: nil, keep_traces_for: nil, recorders: [], **provider_options)
+  # How each question is told, saved and priced is not set here: see
+  # TinyAgent::Telling.configure in lib/tiny_agent/storytelling.rb.
+  def self.configure(provider: nil, llm: nil, max_calls: 6, **provider_options)
     if llm
       ignored = provider_options.keys
       ignored.unshift(:provider) if provider
       raise ArgumentError, "llm: replaces the provider settings; remove #{ignored.join(", ")}" if ignored.any?
     end
-    # Checked here too, to name this method's keys rather than build's.
-    raise ArgumentError, "keep_traces_for: needs traces: to know which file to clean" if keep_traces_for && !traces
 
     @llm = llm || Providers.build(provider, **provider_options)
     @max_calls = max_calls
-    @telling = {pricing:, log:, logger:, traces:, keep_traces_for:, recorders:}
   end
-
-  # The telling settings given to configure, or nil before it.
-  def self.telling = @telling
 
   # The Tools module, or nil when the app has none.
   def self.tools_module

@@ -1,5 +1,6 @@
 require "minitest/autorun"
 require "tiny_agent"
+require "tiny_agent/storytelling"
 require_relative "fake_llm"
 require_relative "test_tools"
 require_relative "fake_clock"
@@ -19,14 +20,15 @@ module MessageHelpers
   def tool_run(call, result, duration:) = Storytelling::Call.new(name: :run_tool, args: [call], value: result, duration:)
 end
 
-# For tests that call TinyAgent.configure or define a Tools module: puts
-# both back after each test, so no test sees another's setup.
+# For tests that call TinyAgent.configure, TinyAgent::Telling.configure or
+# define a Tools module: puts them back after each test, so no test sees another's setup.
 module ResetTinyAgent
   def teardown
     super
-    %i[@llm @max_calls @telling @recorders @recorders_for].each do |name|
+    %i[@llm @max_calls].each do |name|
       TinyAgent.remove_instance_variable(name) if TinyAgent.instance_variable_defined?(name)
     end
+    TinyAgent::Telling.reset
     Object.send(:remove_const, :Tools) if Object.const_defined?(:Tools)
   end
 end
