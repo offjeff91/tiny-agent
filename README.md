@@ -777,10 +777,7 @@ Storytelling.tell TinyAgent::Agent::Run do
   story :call, reader: :trace, clock: :clock,
     with: -> { {question: @messages.last[:text], history_size: @messages.size - 1, pricing: TinyAgent::Telling.pricing} }
 
-  step :run_tool do |result, took, call|
-    ran = "Ran #{call.name} #{JSON.generate(call.input)} (#{took})"
-    result.error ? "#{ran}. It failed: #{cut(result.content)}" : "#{ran}: #{cut(result.content)}"
-  end
+  step :run_tool, by: :error         # its lines too, by whether the tool failed
 
   outcome by: :status   # its sentences are in storytelling.en.yml
 
@@ -790,7 +787,8 @@ end
 ```
 
 The sentences for each way a question ends, and for each model call by
-why the model stopped (`step :send_message, by: :stop`), live in
+why the model stopped (`step :send_message, by: :stop`), and for each
+tool run, by whether it failed (`step :run_tool, by: :error`), live in
 `lib/tiny_agent/storytelling.en.yml`, found by its name next to the
 script, like a Rails locale: `ok: 'Answer: "%{text}"'`, filled with the
 `Result`'s members, `%{error}` and `%{took}`.

@@ -19,3 +19,8 @@ steps:
     truncated: 'Asked the model (%{took}, %{usage.input_tokens} tokens in, %{usage.output_tokens} out). It ran out of tokens: "%{text}"'
     refused: "Asked the model (%{took}). It refused."
     other: "Asked the model (%{took}). It stopped for a reason the gem does not know."
+  # One line per tool run (run_tool), by the ToolResult's error. %{args} is
+  # what run_tool was given: the ToolCall.
+  run_tool:
+    "false": "Ran %{args.name} %{args.input} (%{took}): %{content}"
+    "true": "Ran %{args.name} %{args.input} (%{took}). It failed: %{content}"

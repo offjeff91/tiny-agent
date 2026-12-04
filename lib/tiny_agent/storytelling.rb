@@ -1,4 +1,3 @@
-require "json"
 require "storytelling"
 
 # Everything tiny_agent tells, in one place, and the only file that knows
@@ -53,10 +52,8 @@ Storytelling.tell TinyAgent::Agent::Run do
   # why the model stopped.
   step :send_message, by: :stop
 
-  step :run_tool do |result, took, call|
-    ran = "Ran #{call.name} #{JSON.generate(call.input)} (#{took})"
-    result.error ? "#{ran}. It failed: #{cut(result.content)}" : "#{ran}: #{cut(result.content)}"
-  end
+  # Its lines are under steps.run_tool, by whether the tool failed.
+  step :run_tool, by: :error
 
   # The sentences are in storytelling.en.yml, under outcome:.
   outcome by: :status
