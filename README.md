@@ -2,7 +2,7 @@
 
 A small LLM agent loop in plain Ruby, written to be read.
 
-The whole library is about 430 lines. It is meant for learning how an agent
+The whole library is about 870 lines. It is meant for learning how an agent
 works inside: how the loop decides to keep going, how tool calls travel
 between the model and your code, and where a provider such as Anthropic
 plugs in. Read it in an afternoon, run the tests, change things.
@@ -17,6 +17,7 @@ plugs in. Read it in an afternoon, run the tests, change things.
 [Configuration](#configuration) ·
 [Writing tools](#writing-tools) ·
 [Asking questions](#asking-questions) ·
+[Seeing what happened](#seeing-what-happened) ·
 [Rails](#rails) ·
 [The tool generator](#the-tool-generator) ·
 [A Rails app in one file](#a-rails-app-in-one-file) ·
@@ -66,7 +67,13 @@ TinyAgent.configure(
   api_key: ENV["ANTHROPIC_API_KEY"],  # default: ENV["ANTHROPIC_API_KEY"]
   model: "claude-sonnet-5-5",         # required, no default
   max_tokens: 16_000,                 # default: 16_000
-  max_calls: 6                        # default: 6
+  max_calls: 6,                       # default: 6
+  pricing: {input_per_million: 3.0, output_per_million: 15.0}, # default: none, no costs
+  log: true,                          # default: false
+  logger: Logger.new($stdout),        # default: $stdout; Rails.logger in Rails
+  traces: "log/tiny_agent.jsonl",     # default: none, nothing saved
+  keep_traces_for: 7,                 # default: none, keep every trace
+  recorders: []                       # default: []
 )
 ```
 
@@ -77,10 +84,16 @@ TinyAgent.configure(
 | `model` | none, required | the Anthropic adapter | The model id sent with every request. |
 | `max_tokens` | `16_000` | the Anthropic adapter | The most tokens one reply may use. A reply that hits it ends the question as `:truncated`. |
 | `max_calls` | `6` | `Agent::Run` | The most model calls for one question. A question that needs more ends as `:turn_limit`. |
-| `llm` | none | `TinyAgent.configure` | An adapter already built, used instead of `provider`. Meant for tests. Only `max_calls` may go with it. |
+| `llm` | none | `TinyAgent.configure` | An adapter already built, used instead of `provider`. Meant for tests. Only `max_calls` and the trace keys below may go with it. |
+| `pricing` | none | `Trace#cost` | What you pay per million input and output tokens. Without it, traces have no cost. |
+| `log` | `false` | `Recorders::Log` | `true` writes the [story](#seeing-what-happened) of each question to `logger`. |
+| `logger` | `Logger.new($stdout)`; `Rails.logger` in Rails | `Recorders::Log` | Where `log` writes. |
+| `traces` | none | `Recorders::JsonLines` | A file to save every trace in, one JSON line each. |
+| `keep_traces_for` | none | `Recorders::JsonLines` | Days to keep saved traces. Older ones are deleted on the next save. Needs `traces`. |
+| `recorders` | `[]` | `Agent#ask` | More recorders: any objects with `record(trace)`. |
 
-`configure` keeps `max_calls` for itself and passes every other key to the
-adapter, so a key the adapter does not take, such as a typo, raises an
+`configure` keeps `max_calls` and the trace keys for itself and passes every
+other key to the adapter, so a key the adapter does not take, such as a typo, raises an
 `ArgumentError` at boot.
 
 ### Errors at boot
@@ -95,6 +108,7 @@ not start, rather than failing on its first question.
 | `TinyAgent::Providers::UnknownProvider` | `provider` is missing or not `anthropic` | `unknown provider "openai"; available: anthropic` |
 | `ArgumentError` | A key no one takes, or `model` missing | `unknown keyword: :temprature`, `missing keyword: :model` |
 | `ArgumentError` | `llm:` together with `provider` or its settings | `llm: replaces the provider settings; remove provider, model` |
+| `ArgumentError` | `keep_traces_for` without `traces` | `keep_traces_for: needs traces: to know which file to clean` |
 
 And one later: `TinyAgent.agent` before `configure` raises `TinyAgent::NotConfigured` (`call TinyAgent.configure first`).
 
@@ -182,6 +196,7 @@ run = TinyAgent.agent.run("How much did I spend on rent?")
 run.call     # => the Result
 run.messages # => the question, each tool turn, and the answer
 run.turns    # => how many times the model was called
+run.trace    # => every step, its time and tokens (see below)
 ```
 
 ### A conversation
@@ -212,6 +227,115 @@ How the pieces compare to a chat app:
 | One message and its answer | `agent.ask`, which runs one `Agent::Run` |
 | The model calling tools until it answers | The loop in `Run#call` |
 
+## Seeing what happened
+
+Every question leaves a **trace**: each model call and tool run, in order,
+with how long it took and the tokens it used, then how the question ended.
+The trace tells itself in plain English:
+
+```ruby
+run = TinyAgent.agent.run("What is my balance?")
+run.call
+puts run.trace.story
+```
+
+```
+Question: "What is my balance?"
+Answer: "Your balance is 1,032.40."
+Took 602 ms, 2 model calls, 1 tool run, 1,335 tokens (1,283 in, 52 out), cost $0.0046.
+
+1. Asked the model (301 ms, 650 tokens). It asked to run get_balance {}.
+2. Ran get_balance {} (0 ms): 1032.4
+3. Asked the model again, with the tool results (301 ms, 685 tokens). It answered: "Your balance is 1,032.40."
+```
+
+The cost appears only when `pricing` is configured. The second line says
+how the question ended: `Answer:`, `Cut off at the token limit`, `The model
+refused`, `Stopped after 6 model calls`, or `Failed: IOError: ...` when the
+question raised. A tool that failed reads `Ran ... It failed: ...`. Texts
+longer than 200 characters are cut in the story; the trace keeps them whole.
+
+### The trace as an object
+
+```ruby
+trace = run.trace
+trace.question      # => "What is my balance?"
+trace.status        # => :ok, the Result's status, or :error if the question raised
+trace.duration      # => 0.602, in seconds
+trace.usage         # => #<data TinyAgent::Usage input_tokens=1283, output_tokens=52>
+trace.cost          # => 0.004629, or nil without pricing
+trace.steps         # => [ModelCall, ToolRun, ModelCall]
+trace.tool_runs     # => [#<data ToolRun name="get_balance", input={}, content="1032.4", ...>]
+trace.to_h          # => a plain hash, ready for JSON
+TinyAgent::Trace.from_h(hash) # => the trace back, from to_h read with symbol keys
+```
+
+### Recorders: where traces go
+
+`ask` hands each finished trace to the configured **recorders**, also when
+the question raised. A recorder is any object with `record(trace)`. The gem
+has three:
+
+| Recorder | Turned on by | What it does |
+|---|---|---|
+| `Recorders::Log` | `log: true` | Writes each story to `logger`: `info` when the question ended `:ok`, `warn` otherwise. The verbose mode. |
+| `Recorders::JsonLines` | `traces: "log/tiny_agent.jsonl"` | Saves each trace as one line of JSON. With `keep_traces_for: 7`, each save deletes the traces older than 7 days. |
+| `Recorders::Memory` | `recorders: [memory]` | Keeps the last 100 traces in memory (`limit:` to change), for the console and tests. |
+
+```ruby
+memory = TinyAgent::Recorders::Memory.new
+TinyAgent.configure(provider: "anthropic", model: "claude-sonnet-5-5",
+  pricing: {input_per_million: 3.0, output_per_million: 15.0},
+  log: true, traces: "log/tiny_agent.jsonl", keep_traces_for: 7, recorders: [memory])
+
+TinyAgent.agent.ask("What is my balance?") # the story is logged and the trace saved
+memory.last.cost                            # => 0.004629
+
+# Later, read the saved traces back:
+saved = TinyAgent::Recorders::JsonLines.new("log/tiny_agent.jsonl").traces
+saved.sum(&:cost)
+saved.select { |trace| trace.status != :ok }.each { |trace| puts trace.story }
+```
+
+To keep traces somewhere else, such as a database table, write your own
+recorder:
+
+```ruby
+class TraceRecord < ApplicationRecord # question:string, status:string, cost:decimal, data:json
+  def self.record(trace)
+    create!(question: trace.question, status: trace.status, cost: trace.cost, data: trace.to_h)
+  end
+end
+
+```
+
+Outside Rails, pass it as `recorders: [TraceRecord]`. In
+`config/tiny_agent.yml`, which cannot hold objects, give class names:
+`recorders: [TraceRecord]` there is read as a string and the Railtie looks
+the class up.
+
+A recorder that raises does not break the answer: the agent warns
+(`tiny_agent: TraceRecord could not record the trace: ...`) and goes on.
+Retention for your own recorder is yours, for example a job that deletes
+old rows.
+
+Limits worth knowing:
+
+- **Prices are yours.** The gem ships no price table: prices change and
+  differ by model. The numbers above are only an example.
+- **Prompt-cache tokens are not counted.** They are billed at other rates,
+  which `Pricing` does not model.
+- **`JsonLines` is for one process.** A lock keeps the threads of one
+  process from writing at once, and each save rewrites the file through a
+  temporary one, so a reader never sees half a file. Several processes
+  (Puma workers, a job runner) writing the same file are not coordinated:
+  use a database recorder there.
+- **Retention runs on save.** Old traces are deleted when a new one is
+  saved, not on a timer. Each save reads and rewrites the whole file, which
+  is fine for a study gem and slow for thousands of traces a day.
+- **`agent.run(...).call` records nothing.** Only `ask` calls the
+  recorders; a run you build yourself is yours to inspect.
+
 ## Rails
 
 Add both gems:
@@ -230,9 +354,16 @@ shared:
   model: claude-sonnet-5-5
   max_tokens: 16000
   max_calls: 6
+  pricing:
+    input_per_million: 3.0
+    output_per_million: 15.0
+  log: true
+  traces: log/tiny_agent.jsonl
+  keep_traces_for: 7
 
 test:
   api_key: not-used-in-tests
+  log: false
 ```
 
 The keys are those of [`configure`](#configuration), with the same defaults,
@@ -243,6 +374,9 @@ so only `provider` and `model` are required. Rails' `config_for` merges
   a placeholder one. Tests should fake the adapter, never reach the API.
 - **Credentials.** To read the key from Rails credentials:
   `api_key: <%= Rails.application.credentials.dig(:anthropic, :api_key) %>`.
+- **Traces.** `log: true` writes the stories to `Rails.logger`, so they
+  appear in `log/development.log`. A `traces` path is relative to the app's
+  root. Turning `log` off in tests keeps the test log short.
 - **No file, no setup.** Without `config/tiny_agent.yml` the gem does
   nothing at boot, and the app calls `TinyAgent.configure` itself.
 
@@ -253,7 +387,9 @@ What the gem's Railtie does, in `config.to_prepare` (at boot, and again
 after each code reload in development):
 
 1. Returns if `config/tiny_agent.yml` does not exist.
-2. Calls `TinyAgent.configure(**Rails.application.config_for(:tiny_agent))`.
+2. Calls `TinyAgent.configure(logger: Rails.logger, **Rails.application.config_for(:tiny_agent))`,
+   with `traces` made relative to the app's root and each name in
+   `recorders` turned into its class.
 3. Eager loads the `Tools` namespace. Zeitwerk loads a class only when it is
    first used, and the toolbox can only find classes that are loaded.
 
@@ -407,7 +543,8 @@ curl localhost:3000/ask -d "question=What is my balance?"
 # => {"status":"ok","text":"Your balance is 1,032.40."}
 ```
 
-It calls the real API, so each question costs tokens. Without the key it
+With `log: true`, the server prints the story of each question: its steps,
+time and tokens. It calls the real API, so each question costs tokens. Without the key it
 stops at boot with `MissingApiKey`. With no `config/` folder the Railtie
 does nothing, so the file calls `TinyAgent.configure` itself, after
 `App.initialize!`.
@@ -430,7 +567,7 @@ for `localhost`; a mock request is for `example.org` by default.
 
 | Method | Returns |
 |---|---|
-| `configure(provider:, max_calls: 6, **provider_options)` or `configure(llm:, max_calls: 6)` | Sets up the gem. See [Configuration](#configuration). |
+| `configure(provider:, max_calls: 6, pricing: nil, log: false, logger: nil, traces: nil, keep_traces_for: nil, recorders: [], **provider_options)`, or `llm:` instead of `provider:` and its options | Sets up the gem. See [Configuration](#configuration). |
 | `agent(keep: false)` | A new `Agent` with the configured adapter and the current tools. |
 | `tools_module` | The `Tools` module, or `nil` when the app has none. |
 | `TOOLS_MODULE` | `:Tools`, the name of that module. |
@@ -439,8 +576,8 @@ for `localhost`; a mock request is for `example.org` by default.
 
 | Method | Returns |
 |---|---|
-| `new(llm:, toolbox: Toolbox.new([]), max_calls: 6, keep: false)` | An agent. `llm` is any object with `chat(messages:, tools:)` returning a `Response`. |
-| `ask(question)` | A `Result`. With `keep: true`, the question is sent after `messages`, and it and its answer are added to `messages` when the status is `:ok`. |
+| `new(llm:, toolbox: Toolbox.new([]), max_calls: 6, keep: false, pricing: nil, recorders: [])` | An agent. `llm` is any object with `chat(messages:, tools:)` returning a `Response`. |
+| `ask(question)` | A `Result`. With `keep: true`, the question is sent after `messages`, and it and its answer are added to `messages` when the status is `:ok`. Hands the trace to every recorder, also when the question raises. |
 | `run(question, history: [])` | An `Agent::Run`, not started. `history` is earlier messages to send before the question. |
 | `messages` | The conversation's history, an array of message hashes. Always empty without `keep: true`. |
 
@@ -451,6 +588,7 @@ for `localhost`; a mock request is for `example.org` by default.
 | `call` | A `Result`. Runs the loop once; call it once. |
 | `messages` | The history of this question, in the gem's message format (below). |
 | `turns` | How many times the model was called. |
+| `trace` | The `Trace` of this question, filled in as the run goes. |
 
 ### Messages
 
@@ -467,9 +605,23 @@ Every message in a history is one of three hashes:
 | Type | Fields |
 |---|---|
 | `Result` | `status`, `text` (see [the status table](#one-question)). |
-| `Response` | `stop` (`:done`, `:tool_use`, `:truncated`, `:refused` or `:other`), `text` (default `""`), `tool_calls` (default `[]`). What an adapter returns for one model call. |
+| `Response` | `stop` (`:done`, `:tool_use`, `:truncated`, `:refused` or `:other`), `text` (default `""`), `tool_calls` (default `[]`), `usage` (default `Usage.none`). What an adapter returns for one model call. |
 | `ToolCall` | `id`, `name`, `input`. One tool the model asked to run. |
 | `ToolResult` | `tool_call_id`, `content`, `error` (default `false`). The answer to one `ToolCall`. |
+| `Usage` | `input_tokens`, `output_tokens`; `total`, `+`, `Usage.none`. The tokens of one model call, or a sum of them. |
+| `Pricing` | `input_per_million`, `output_per_million`; `cost(usage)` in dollars. |
+
+### Traces
+
+| Class | Methods |
+|---|---|
+| `Trace` | `question`, `history_size`, `status`, `error`, `started_at`, `finished_at`, `steps`, `model_calls`, `tool_runs`, `duration`, `usage`, `cost`, `story`, `to_h`, `Trace.from_h(hash)`. |
+| `Trace::ModelCall` | `duration`, `stop`, `text`, `tool_calls`, `usage`. |
+| `Trace::ToolRun` | `duration`, `name`, `input`, `content`, `error`. |
+| `Story` | `Story.new(trace).to_s`, the plain-English text; `trace.story` is the short way. |
+| `Recorders::Memory` | `new(limit: 100)`, `record(trace)`, `traces`, `last`. |
+| `Recorders::Log` | `new(logger = Logger.new($stdout))`, `record(trace)`. |
+| `Recorders::JsonLines` | `new(path, keep_for: nil)`, `record(trace)`, `traces` (oldest first), `path`. |
 
 ### Tools
 
@@ -499,9 +651,13 @@ Read the files in this order; each builds on the previous ones.
 | `lib/tiny_agent/tool.rb` | An abstract base class. A tool defines `name`, `description`, `input_schema` and `call(input)`; the base turns failures into error results. |
 | `lib/tiny_agent/missing_tool.rb` | The Null Object pattern: what the toolbox returns for a tool name the model made up. |
 | `lib/tiny_agent/toolbox.rb` | Finding a tool by name, and discovering every tool in a module by reflection. |
-| `lib/tiny_agent/agent/run.rb` | **The loop.** One run per question: call the model, run tools, record history, repeat. |
+| `lib/tiny_agent/agent/run.rb` | **The loop.** One run per question: call the model, run tools, record history and the trace, repeat. |
 | `lib/tiny_agent/result.rb` | Why the loop stopped, as a status the caller can act on. |
-| `lib/tiny_agent/agent.rb` | The configuration: adapter, tools, limits, and whether questions share a history. Builds a run per question. |
+| `lib/tiny_agent/agent.rb` | The configuration: adapter, tools, limits, and whether questions share a history. Builds a run per question and hands its trace to the recorders. |
+| `lib/tiny_agent/usage.rb`, `pricing.rb` | Tokens that add up, and what they cost. |
+| `lib/tiny_agent/trace.rb` | The record of one question, filled in by the run; saved and read back as a hash. |
+| `lib/tiny_agent/story.rb` | The trace told in plain English. |
+| `lib/tiny_agent/recorders/` | Where traces go: memory, a logger, a JSON Lines file with retention. |
 | `lib/tiny_agent/providers/anthropic.rb` | An adapter: translates the gem's messages to the Anthropic Messages API and back. |
 | `lib/tiny_agent/providers.rb` | A factory that picks an adapter by name, and loads its SDK only when used. |
 | `lib/tiny_agent/configuration.rb`, `railtie.rb` | Wiring for apps, including Rails. |
@@ -530,14 +686,22 @@ The loop itself is a few lines in `Agent::Run#call`:
 def call
   response = send_message
   while expecting_tool?(response)
-    return Result.new(status: :turn_limit, text: "") if turns >= max_calls
+    return finish(Result.new(status: :turn_limit, text: "")) if turns >= max_calls
     add_tool_turn(response, run_tools(response))
     response = send_message
   end
   add_answer(response) if response.stop == :done
-  Result.from(response)
+  finish(Result.from(response))
+rescue => e
+  trace.finish(:error, at: clock.call, error: "#{e.class}: #{e.message}")
+  raise
 end
 ```
+
+`send_message` and `run_tools` time each step and add it to the trace;
+`finish` writes the status on the trace and returns the result. The
+`rescue` records the error and raises it again: the trace sees the failure,
+the caller still gets it.
 
 ### What happens when things go wrong
 
@@ -549,6 +713,8 @@ end
 | The reply was cut off by the token limit | `Result.from` | `:truncated`, with the partial text. No tools run. |
 | The model refused | `Result.from` | `:refused`. |
 | The model keeps asking for tools | `Agent::Run` | `:turn_limit` after `max_calls` calls (6 by default). |
+| The adapter raises (network, rate limit) | `Agent::Run` records it, `Agent#ask` re-raises | The trace ends `:error` with the message and is recorded; the caller gets the exception. |
+| A recorder raises | `Agent#ask` | A warning; the answer is returned anyway. |
 
 ### Design decisions worth discussing
 
@@ -585,6 +751,19 @@ the history that shows the change.
   trade-off: such an agent holds state, so it is one per chat, not one per
   app. It keeps a question only when it ends `:ok`, so the history never
   ends with tool calls that have no results, which the API would reject.
+- **`Trace` is data, `Story` is words.** The trace holds the facts and
+  converts to a hash; the story only reads it. A web page or a different
+  format would be another reader of the same trace.
+- **Recorders are duck-typed.** Anything with `record(trace)` works: a
+  class, an object, an Active Record model. The gem's three cover the
+  console, the log and a file; a database is the app's own recorder.
+- **Watching never breaks answering.** A recorder that raises only warns.
+  A question that raises is still recorded, then raises again.
+- **No price table.** Prices change and differ by model and contract, so
+  they come from the app's configuration.
+- **A clock you can replace.** `Run` and `JsonLines` take a `clock:`, a
+  lambda returning `Time.now`, so tests use a fake clock and check exact
+  durations and retention.
 - **Testable without the network.** `FakeLLM` is a scripted adapter; every
   test of the loop runs against it.
 
@@ -613,8 +792,11 @@ Ways to learn more by changing the code:
 2. Add a `max_cost` limit next to `max_calls`.
 3. Ask for confirmation before running a tool marked as dangerous.
 4. Stream the answer: what would `Run` and the adapter need to share?
-5. Save each `Run` for auditing. What would you store, and where?
-6. Keep a conversation across HTTP requests in Rails. `messages` holds
+5. Write an Active Record recorder and a page that lists the stories of
+   the last day's questions, with their total cost.
+6. Stream the steps as they happen: let a recorder see each step, not only
+   the finished trace. What would `Trace` need?
+7. Keep a conversation across HTTP requests in Rails. `messages` holds
    `ToolCall` and `ToolResult` objects: how would you store and rebuild them?
 
 ## Requirements
