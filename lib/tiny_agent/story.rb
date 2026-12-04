@@ -12,9 +12,9 @@ module TinyAgent
   #   2. Ran get_category_total {"category_id":3} (10 ms): 900.0
   #   3. Asked the model again, with the tool results (2.0 s, 260 tokens). It answered: "You spent 900.00 on rent."
   #
-  # Long texts are cut to MAX_TEXT characters; the trace keeps them whole.
+  # Long texts are cut to Format::MAX_TEXT characters; the trace keeps them whole.
   class Story
-    MAX_TEXT = 200
+    include Storytelling::Format
 
     def initialize(trace)
       @trace = trace
@@ -92,26 +92,6 @@ module TinyAgent
 
     def last_text
       trace.model_calls.last&.text.to_s
-    end
-
-    def quote(text)
-      %("#{cut(text)}")
-    end
-
-    def cut(text)
-      (text.length > MAX_TEXT) ? "#{text[0, MAX_TEXT]}..." : text
-    end
-
-    def seconds(value)
-      (value < 1) ? "#{(value * 1000).round} ms" : format("%.1f s", value)
-    end
-
-    def number(value)
-      value.to_s.reverse.scan(/\d{1,3}/).join(",").reverse
-    end
-
-    def plural(count, word)
-      "#{count} #{word}#{"s" unless count == 1}"
     end
   end
 end
