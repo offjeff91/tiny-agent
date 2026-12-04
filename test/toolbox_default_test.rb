@@ -1,9 +1,9 @@
 require "minitest/autorun"
 require "tiny_agent"
 
-class DefaultToolboxTest < Minitest::Test
+class ToolboxDefaultTest < Minitest::Test
   def toolbox
-    TinyAgent::DEFAULT_TOOLBOX
+    TinyAgent::Toolbox.default
   end
 
   def test_holds_the_three_example_tools

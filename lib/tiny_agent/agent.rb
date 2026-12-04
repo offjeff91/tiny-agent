@@ -4,7 +4,7 @@ module TinyAgent
     # Call count of the last ask, for inspection in the console.
     attr_reader :turns
 
-    def initialize(client: Anthropic::Client.new, model: MODEL, toolbox: DEFAULT_TOOLBOX)
+    def initialize(client: Anthropic::Client.new, model: MODEL, toolbox: Toolbox.default)
       @client = client
       @max_tokens = 16_000
       @max_turns = 6 # safety net only: a normal question ends on :end_turn
