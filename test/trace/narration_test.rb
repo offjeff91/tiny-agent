@@ -7,7 +7,7 @@ class NarrationTest < Minitest::Test
 
   def answer(text, input, output) = TinyAgent::Response.new(stop: :done, text:, usage: usage(input, output))
 
-  def configure(*responses, pricing: {input_per_million: 3.0, output_per_million: 15.0})
+  def configure(*responses, pricing: {input_tokens: 3.0, output_tokens: 15.0})
     TinyAgent.configure(llm: FakeLLM.new(*responses))
     Storytelling.configure(TinyAgent::Trace, pricing:)
   end

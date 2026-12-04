@@ -84,7 +84,7 @@ gem, and loads only when you require it:
 require "tiny_agent/storytelling"
 
 Storytelling.configure(TinyAgent::Trace,
-  pricing: {input_per_million: 3.0, output_per_million: 15.0}, # default: none, no costs
+  pricing: {input_tokens: 3.0, output_tokens: 15.0}, # default: none, no costs
   log: true,                          # default: false
   logger: Logger.new($stdout),        # default: $stdout; Rails.logger in Rails
   file: "log/tiny_agent.jsonl",       # default: none, nothing saved
@@ -104,7 +104,7 @@ Without that require, the agent answers the same and tells nothing: no
 | `max_tokens` | `16_000` | the Anthropic adapter | The most tokens one reply may use. A reply that hits it ends the question as `:truncated`. |
 | `max_calls` | `6` | `Agent::Run` | The most model calls for one question. A question that needs more ends as `:turn_limit`. |
 | `llm` | none | `TinyAgent.configure` | An adapter already built, used instead of `provider`. Meant for tests. Only `max_calls` may go with it. |
-| `pricing` (Storytelling) | none | `Trace#cost` | What you pay per million input and output tokens. Without it, traces have no cost. |
+| `pricing` (Storytelling) | none | `Trace#cost` | What you pay per million input and output tokens, keyed like `Usage`: `input_tokens`, `output_tokens`. Without it, traces have no cost. |
 | `log` (Storytelling) | `false` | `Recorders::Log` | `true` writes the [story](#seeing-what-happened) of each question to `logger`. |
 | `logger` (Storytelling) | `Logger.new($stdout)`; `Rails.logger` in Rails | `Recorders::Log` | Where `log` writes. |
 | `file` (Storytelling) | none | `Recorders::JsonLines` | A file to save every trace in, one JSON line each. |
@@ -332,7 +332,7 @@ below come from `Storytelling::Recorders`, which work for any subject;
 
 ```ruby
 memory = Storytelling::Recorders::Memory.new
-Storytelling.configure(TinyAgent::Trace, pricing: {input_per_million: 3.0, output_per_million: 15.0},
+Storytelling.configure(TinyAgent::Trace, pricing: {input_tokens: 3.0, output_tokens: 15.0},
   log: true, file: "log/tiny_agent.jsonl", keep_for: 7, recorders: [memory])
 
 TinyAgent.agent.ask("What is my balance?") # the story is logged and the trace saved
@@ -404,8 +404,8 @@ shared:
   max_calls: 6
   telling:
     pricing:
-      input_per_million: 3.0
-      output_per_million: 15.0
+      input_tokens: 3.0
+      output_tokens: 15.0
     log: true
     file: log/tiny_agent.jsonl
     keep_for: 7
@@ -771,7 +771,6 @@ The telling is in one script, `lib/tiny_agent/storytelling.rb`:
 Storytelling.tell TinyAgent::Agent::Run do
   record "TinyAgent::Trace" do
     fields :question, history_size: 0
-    def cost = ...  # tokens times settings[:pricing], from Storytelling.configure
   end
 
   story :call, reader: :trace, clock: :clock,
@@ -782,6 +781,7 @@ Storytelling.tell TinyAgent::Agent::Run do
   outcome by: :status   # its sentences are in storytelling.en.yml
 
   total "send_message.usage"   # trace.usage: every model call's tokens, added up
+  price "usage", per: 1_000_000 # trace.cost: each kind of token times settings[:pricing]
 end
 ```
 

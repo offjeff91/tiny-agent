@@ -152,7 +152,7 @@ class AgentTest < Minitest::Test
   end
 
   def test_pricing_reaches_the_trace
-    pricing = {input_per_million: 3.0, output_per_million: 15.0}
+    pricing = {input_tokens: 3.0, output_tokens: 15.0}
     response = TinyAgent::Response.new(stop: :done, text: "Hello", usage: TinyAgent::Usage.new(input_tokens: 1_000, output_tokens: 100))
 
     run = agent_with(response, pricing:).run("Hi")

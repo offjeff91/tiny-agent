@@ -21,7 +21,7 @@ class RecordingTest < Minitest::Test
     memory = Storytelling::Recorders::Memory.new
     usage = TinyAgent::Usage.new(input_tokens: 1_000, output_tokens: 100)
     TinyAgent.configure(llm: FakeLLM.new(TinyAgent::Response.new(stop: :done, usage:)))
-    Storytelling.configure(TinyAgent::Trace, pricing: {input_per_million: 3.0, output_per_million: 15.0}, recorders: [memory])
+    Storytelling.configure(TinyAgent::Trace, pricing: {input_tokens: 3.0, output_tokens: 15.0}, recorders: [memory])
 
     TinyAgent.agent.ask("Hi")
 
