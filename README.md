@@ -2,8 +2,9 @@
 
 A small LLM agent loop in plain Ruby, written to be read.
 
-The whole library is about 790 lines, plus 320 of `storytelling`, the part
-that tells what happened and could be a gem of its own. It is meant for
+The whole library is about 790 lines. What it tells about each question
+comes from [storytelling](../storytelling), a gem of about 330 lines
+written next to it. It is meant for
 learning how an agent works inside: how the loop decides to keep going, how
 tool calls travel between the model and your code, and where a provider
 such as Anthropic plugs in. Read it in an afternoon, run the tests, change things.
@@ -39,7 +40,7 @@ a call limit is reached as a safety net.
 ## Quick start
 
 ```ruby
-# Gemfile: gem "tiny_agent" and gem "anthropic"
+# Gemfile: gem "tiny_agent", gem "storytelling" and gem "anthropic"
 require "tiny_agent"
 
 module Tools
@@ -368,10 +369,11 @@ Limits worth knowing:
 
 ## Rails
 
-Add both gems:
+Add the gems:
 
 ```ruby
-gem "tiny_agent"
+gem "storytelling", path: "../storytelling" # until it is published
+gem "tiny_agent", path: "../tiny-agent"
 gem "anthropic"
 ```
 
@@ -664,20 +666,14 @@ Every message in a history is one of three hashes:
 
 | Class | Methods |
 |---|---|
-| `Trace` | `question`, `history_size`, `status`, `error`, `started_at`, `finished_at`, `steps`, `model_calls`, `tool_runs`, `duration`, `usage`, `cost`, `story`, `to_h`, `Trace.from_h(hash)`; `finished(result, at:)` and `failed(error, at:)`, for `narrate`. |
+| `Trace` | `question`, `history_size`, `status`, `error`, `started_at`, `finished_at`, `steps`, `model_calls`, `tool_runs`, `duration`, `usage`, `cost`, `story`, `to_h`, `Trace.from_h(hash)`; `ok?`; `finished(result, at:)` and `failed(error, at:)`, for `narrate`. |
 | `Trace::ModelCall` | `duration`, `stop`, `text`, `tool_calls`, `usage`. |
 | `Trace::ToolRun` | `duration`, `name`, `input`, `content`, `error`. |
 | `Story` | `Story.new(trace).to_s`, the plain-English text; `trace.story` is the short way. A `Storytelling::Story`. |
-| `Storytelling::Story` | The base for a story of any subject with `steps`: `header { ... }` and `step(StepClass) { \|step\| ... }` declare the lines, `new(subject).to_s` tells them. |
 | `Narration` | `traces`, `value`, `duration`, `usage`, `cost`, `to_s`. |
-| `Storytelling.listen { ... }` | Runs the block; returns everything published while it ran. |
-| `Storytelling.publish(subject)` | Hands `subject` to every block listening now. |
-| `Storytelling::Format` | `quote`, `cut`, `seconds`, `number`, `plural`, as module methods or, included, private ones. |
-| `Storytelling::Narrator` | Private `narrate(subject, clock:) { ... }`: runs the work, then `subject.finished(value, at:)` or `subject.failed(error, at:)`, then publishes `subject`. |
-| `Storytelling::Recorders.record(subject, to: recorders)` | Hands `subject` to each recorder; one that raises only warns. |
-| `Storytelling::Recorders::Memory` | `new(limit: 100)`, `record(subject)`, `records`, `last`. |
-| `Storytelling::Recorders::Log` | `new(logger = Logger.new($stdout), tag: nil)`, `record(subject)`: writes `subject.story`, at `warn` when `subject.ok?` is false. |
-| `Storytelling::Recorders::JsonLines` | `new(path, keep_for: nil, load: nil)`, `record(subject)` (saves `subject.to_h`), `records` (oldest first, each passed to `load`), `path`. |
+
+`Storytelling::Story`, `Narrator`, `listen`, `publish` and the recorders
+come from the storytelling gem: see [its README](../storytelling/README.md#api-reference).
 
 ### Tools
 
@@ -712,8 +708,7 @@ Read the files in this order; each builds on the previous ones.
 | `lib/tiny_agent/agent.rb` | The configuration: adapter, tools, limits, and whether questions share a history. Builds a run per question and hands its trace to the recorders. |
 | `lib/tiny_agent/usage.rb`, `pricing.rb` | Tokens that add up, and what they cost. |
 | `lib/tiny_agent/trace.rb` | The record of one question, filled in by the run; saved and read back as a hash. |
-| `lib/storytelling.rb`, `lib/storytelling/` | Telling any steps in plain English: the formatting, and a base class whose subclasses declare their lines. Knows nothing about agents; it would be its own gem. Also `Storytelling.publish` and `listen`, through fiber storage, `Narrator`, and the recorders: memory, a logger, a JSON Lines file with retention. |
-| `lib/tiny_agent/story.rb` | The trace told in plain English, as declarations on that base. |
+| `lib/tiny_agent/story.rb` | The trace told in plain English, as declarations on `Storytelling::Story`. Read the storytelling gem first: it is short. |
 | `lib/tiny_agent/narration.rb` | `TinyAgent.narrate`, built on `Storytelling.listen`. |
 | `lib/tiny_agent/providers/anthropic.rb` | An adapter: translates the gem's messages to the Anthropic Messages API and back. |
 | `lib/tiny_agent/providers.rb` | A factory that picks an adapter by name, and loads its SDK only when used. |
@@ -791,10 +786,10 @@ the history that shows the change.
 - **`Result` is not `Response`.** A `Response` is one model call, for the
   loop; a `Result` is the whole question, for the app. The app never sees
   `:tool_use`, and `:turn_limit` comes from the loop, not the model.
-- **Optional provider dependency.** The gemspec depends on nothing. The
-  Anthropic adapter calls `require "anthropic"` only when it is built, and
-  says which gem to add if it is missing. Rails' ActiveStorage does the same
-  with cloud SDKs.
+- **Optional provider dependency.** The gemspec depends only on
+  storytelling, which depends on nothing. The Anthropic adapter calls
+  `require "anthropic"` only when it is built, and says which gem to add if
+  it is missing. Rails' ActiveStorage does the same with cloud SDKs.
 - **Inheritance for tools, reflection for discovery.** Tools subclass an
   abstract `Tool`; `Toolbox.from_namespace(Tools)` offers every subclass in
   a module, so adding a tool is adding a file. The trade-off: every class in
@@ -815,13 +810,12 @@ the history that shows the change.
 - **`Trace` is data, `Story` is words.** The trace holds the facts and
   converts to a hash; the story only reads it. A web page or a different
   format would be another reader of the same trace.
-- **Storytelling is ready to leave.** `Storytelling::Story` lays out any
-  story told in steps; `TinyAgent::Story` only declares what its lines say,
-  with `header` and `step(Trace::ModelCall)`. The declarations are a small
-  bit of metaprogramming: each is a block kept on the class and run inside
-  the story with `instance_exec`, like `before_action` in Rails. A test
-  checks that `storytelling/` uses nothing of the agent, so it can become
-  a gem once a second user needs it.
+- **Storytelling is its own gem.** Telling, listening and recording know
+  nothing about agents, so they left: `TinyAgent::Story` only declares what
+  its lines say, with `header` and `step(Trace::ModelCall)`, on the gem's
+  `Storytelling::Story`. The declarations are a small bit of
+  metaprogramming: each is a block kept on the class and run inside the
+  story with `instance_exec`, like `before_action` in Rails.
 - **Narrate is publish and listen.** The code that asks does not know it is
   heard, as with `ActiveSupport::Notifications`: each run publishes from
   inside its own `narrate`, a block listens. The loop holds the work only;
@@ -847,17 +841,16 @@ the history that shows the change.
 
 ```
 bundle install
-bundle exec rake test               # all three suites
-bundle exec rake test:storytelling  # storytelling alone, without tiny_agent
-bundle exec rake test:lib           # the gem
-bundle exec rake test:rails         # the generator and the Railtie
-bundle exec standardrb .            # style
+bundle exec rake test        # both suites
+bundle exec rake test:lib    # the gem
+bundle exec rake test:rails  # the generator and the Railtie
+bundle exec standardrb .     # style
 ```
 
-The suites run in separate processes. Loading Rails adds methods to core
-classes, which could hide a bug in the gem; and the storytelling suite
-loads only `storytelling`, which proves it does not need tiny_agent. No test calls a real
-API: the loop is tested against `FakeLLM` (`test/fake_llm.rb`), and the
+The two suites run in separate processes because loading Rails adds
+methods to core classes, which could hide a bug in the gem. The
+storytelling gem has its own tests, in its repository. No test calls a
+real API: the loop is tested against `FakeLLM` (`test/fake_llm.rb`), and the
 Anthropic adapter against `FakeClient` (`test/fake_client.rb`), which stands
 in for the SDK's client. `bin/console` opens IRB with the gem loaded.
 

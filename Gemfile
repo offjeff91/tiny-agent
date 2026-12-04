@@ -4,6 +4,9 @@ source "https://rubygems.org"
 
 gemspec
 
+# The sibling repository, until storytelling is published.
+gem "storytelling", path: "../storytelling"
+
 group :development do
   # Optional at runtime: apps that use provider "anthropic" add it themselves.
   gem "anthropic", "~> 2.17"

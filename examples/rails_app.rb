@@ -10,6 +10,7 @@ gemfile do
   gem "puma"
   gem "rackup"
   gem "anthropic", "~> 2.17"
+  gem "storytelling", path: File.expand_path("../../storytelling", __dir__)
   gem "tiny_agent", path: File.expand_path("..", __dir__)
 end
 

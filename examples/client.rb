@@ -12,7 +12,9 @@
 #   ANTHROPIC_API_KEY=... ruby examples/client.rb --real
 #
 # asks the real Claude instead, with the same tools. That one costs tokens.
-$LOAD_PATH.unshift(File.expand_path("../lib", __dir__))
+# Run it from the repository: bundler/setup finds tiny_agent and storytelling
+# through the Gemfile.
+require "bundler/setup"
 require "tiny_agent"
 require "tmpdir"
 

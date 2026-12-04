@@ -1,4 +1,4 @@
-require_relative "storytelling"
+require "storytelling"
 require_relative "tiny_agent/version"
 require_relative "tiny_agent/usage"
 require_relative "tiny_agent/pricing"

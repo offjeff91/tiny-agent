@@ -1,7 +1,13 @@
 PATH
+  remote: ../storytelling
+  specs:
+    storytelling (0.1.0)
+
+PATH
   remote: .
   specs:
     tiny_agent (0.1.0)
+      storytelling (~> 0.1)
 
 GEM
   remote: https://rubygems.org/
@@ -172,6 +178,7 @@ DEPENDENCIES
   railties (~> 8.1)
   rake (~> 13.2)
   standard (~> 1.57)
+  storytelling!
   tiny_agent!
 
 BUNDLED WITH

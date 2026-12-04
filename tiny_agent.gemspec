@@ -9,4 +9,7 @@ Gem::Specification.new do |spec|
 
   spec.files = Dir["lib/**/*.rb", "lib/**/*.tt"]
   spec.require_paths = ["lib"]
+
+  # Tells, listens to and records what each question did.
+  spec.add_dependency "storytelling", "~> 0.1"
 end
