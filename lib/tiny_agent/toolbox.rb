@@ -1,9 +1,8 @@
 module TinyAgent
-  # Holds the tools the model may use. A tool is any object that responds to
-  # name, definition (the hash sent to the API) and call(input); Tool is one.
+  # Holds the tools the model may use and finds them by name. A tool is any
+  # object that responds to name, definition (the hash sent to the API) and
+  # result_for(tool_use); Tool is one.
   class Toolbox
-    class UnknownTool < StandardError; end
-
     def initialize(tools)
       @tools = tools.to_h { |tool| [tool.name, tool] }
     end
@@ -12,17 +11,18 @@ module TinyAgent
       @tools.values.map(&:definition)
     end
 
-    def call(name, input)
-      tool = @tools[name] or raise UnknownTool, "unknown tool #{name}"
-      tool.call(input)
+    # Hands one tool_use block to the tool it names. A name the box does not
+    # hold becomes an error result, since there is no tool to answer it.
+    def result_for(tool_use)
+      tool = @tools[tool_use.name]
+      return unknown_tool_result(tool_use) if tool.nil?
+      tool.result_for(tool_use)
     end
 
-    # Answers one tool_use block from the model with a tool_result block.
-    # A tool that fails, or does not exist, becomes an error result the model can read.
-    def result_for(tool_use)
-      {type: "tool_result", tool_use_id: tool_use.id, content: call(tool_use.name, tool_use.input).to_s}
-    rescue => e
-      {type: "tool_result", tool_use_id: tool_use.id, content: "Error: #{e.message}", is_error: true}
+    private
+
+    def unknown_tool_result(tool_use)
+      {type: "tool_result", tool_use_id: tool_use.id, content: "Error: unknown tool #{tool_use.name}", is_error: true}
     end
   end
 end
