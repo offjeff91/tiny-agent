@@ -774,8 +774,6 @@ Storytelling.tell TinyAgent::Agent::Run do
 
     total_of send_message: :usage     #                  usage: every model call's tokens
   end
-
-  narration on: TinyAgent             # narration:       TinyAgent.narrate { }
 end
 ```
 
@@ -800,7 +798,9 @@ steps inside it), `by <field>` (the member of the method's value that
 picks the line), a value (`ok`, `done`, `"true"`; `other` for the rest),
 and storytelling's words for when a line is told (`header`, `ending`,
 `last line`, `when none`). `keep` and `total_of` have no key: they are
-values the texts use.
+values the texts use. `narration:` has no line: it is enough for
+storytelling to define `TinyAgent.narrate { }`, on the top of
+`TinyAgent::Agent::Run`.
 
 Each `%{...}` is filled from what that method returned (the `Result`, the
 `Response`, the `ToolResult`), plus `%{took}`, `%{error}` and `%{args}`.
