@@ -3,8 +3,9 @@
 #   ANTHROPIC_API_KEY=... ruby examples/rails_app.rb
 #   curl -X POST localhost:3000/ask -d "question=How much did I spend on rent?"
 #
-# It talks to the real API, so it needs a key. Requiring this file from
-# another script loads the app without starting the server.
+# It talks to the real API, so it needs a key: without ANTHROPIC_API_KEY
+# the app stops at boot with TinyAgent::Providers::MissingApiKey. Requiring
+# this file from another script loads the app without starting the server.
 require "bundler/inline"
 
 gemfile do
@@ -90,6 +91,7 @@ App.initialize!
 # here, the gem's Railtie does nothing and the app configures it directly.
 TinyAgent.configure(
   provider: "anthropic",
+  api_key: ENV["ANTHROPIC_API_KEY"],
   model: "claude-sonnet-5-5",
   max_tokens: 16_000,
   max_calls: 6
