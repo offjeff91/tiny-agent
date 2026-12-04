@@ -7,9 +7,9 @@ Storytelling.tell TinyAgent::Agent::Run do
 
   story :call
 
-  step :send_message, by: :stop
-  step :run_tool, by: :error
-  outcome by: :status
+  say :stop, from: :send_message
+  say :error, from: :run_tool
+  say :status, from: :call
 
   total "send_message.usage"
   price "usage", per: 1_000_000

@@ -11,5 +11,5 @@ Gem::Specification.new do |spec|
   spec.require_paths = ["lib"]
 
   # Tells, listens to and records what each question did.
-  spec.add_dependency "storytelling", "~> 0.18"
+  spec.add_dependency "storytelling", "~> 0.19"
 end

@@ -775,9 +775,9 @@ Storytelling.tell TinyAgent::Agent::Run do
 
   story :call   # read as run.trace; timed by run's clock
 
-  step :run_tool, by: :error         # its lines too, by whether the tool failed
-
-  outcome by: :status   # its sentences are in storytelling.en.yml
+  say :stop, from: :send_message   # each model call, told by why the model stopped
+  say :error, from: :run_tool      # each tool run, by whether it failed
+  say :status, from: :call         # the end, by the Result's status
 
   total "send_message.usage"   # trace.usage: every model call's tokens, added up
   price "usage", per: 1_000_000 # trace.cost: each kind of token times settings[:pricing]
@@ -785,9 +785,9 @@ end
 ```
 
 The three header lines, the sentences for each way a question ends, and
-for each model call by
-why the model stopped (`step :send_message, by: :stop`), and for each
-tool run, by whether it failed (`step :run_tool, by: :error`), live in
+for each model call by why the model stopped (`say :stop, from:
+:send_message`), and for each tool run, by whether it failed (`say :error,
+from: :run_tool`), live in
 `lib/tiny_agent/storytelling.en.yml`, found by its name next to the
 script, like a Rails locale: `ok: 'Answer: "%{text}"'`, filled with the
 `Result`'s members, `%{error}` and `%{took}`.
