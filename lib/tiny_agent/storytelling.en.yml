@@ -6,8 +6,6 @@ header:
   - "%{outcome}"
   - "[Took %{took}; ]model calls: %{calls.send_message}, tool runs: %{calls.run_tool}[, tokens: %{chronicle.usage.input_tokens} in, %{chronicle.usage.output_tokens} out][, cost: $%{chronicle.cost}]."
 
-outcome: is a Result status. %{text}
-# is the Result's text, %{error} the error, %{took} the time.
 outcome:
   ok: 'Answer: "%{text}"'
   truncated: 'Cut off at the token limit. Partial answer: "%{text}"'

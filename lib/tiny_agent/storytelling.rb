@@ -2,11 +2,10 @@ require "storytelling"
 
 Storytelling.tell TinyAgent::Agent::Run do
   record "TinyAgent::Trace" do
-    fields :question, history_size: 0
+    fields question: -> { @messages.last[:text] }, history_size: -> { @messages.size - 1 }
   end
 
-  story :call, reader: :trace, clock: :clock,
-    with: -> { {question: @messages.last[:text], history_size: @messages.size - 1} }
+  story :call
 
   step :send_message, by: :stop
   step :run_tool, by: :error

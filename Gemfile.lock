@@ -1,13 +1,13 @@
 PATH
   remote: ../storytelling
   specs:
-    storytelling (0.17.0)
+    storytelling (0.18.0)
 
 PATH
   remote: .
   specs:
     tiny_agent (0.1.0)
-      storytelling (~> 0.17)
+      storytelling (~> 0.18)
 
 GEM
   remote: https://rubygems.org/

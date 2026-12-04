@@ -770,11 +770,10 @@ The telling is in one script, `lib/tiny_agent/storytelling.rb`:
 ```ruby
 Storytelling.tell TinyAgent::Agent::Run do
   record "TinyAgent::Trace" do
-    fields :question, history_size: 0
+    fields question: -> { @messages.last[:text] }, history_size: -> { @messages.size - 1 }
   end
 
-  story :call, reader: :trace, clock: :clock,
-    with: -> { {question: @messages.last[:text], history_size: @messages.size - 1} }
+  story :call   # read as run.trace; timed by run's clock
 
   step :run_tool, by: :error         # its lines too, by whether the tool failed
 
