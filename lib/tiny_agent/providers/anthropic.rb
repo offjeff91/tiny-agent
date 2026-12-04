@@ -4,6 +4,8 @@ module TinyAgent
     # knows the Messages API: it turns the gem's messages into API messages
     # and the API reply into a Response.
     #
+    # The anthropic gem is required only when the adapter builds its own
+    # client, so the app must have it in its Gemfile to use this provider.
     # Inside this class, Anthropic means this adapter; the SDK is ::Anthropic.
     class Anthropic
       STOPS = {end_turn: :done, tool_use: :tool_use, max_tokens: :truncated, refusal: :refused}
@@ -26,8 +28,15 @@ module TinyAgent
       attr_reader :client, :model, :max_tokens
 
       def build_client(api_key)
+        require_sdk
         return ::Anthropic::Client.new if api_key.nil? # reads ANTHROPIC_API_KEY
         ::Anthropic::Client.new(api_key:)
+      end
+
+      def require_sdk
+        require "anthropic"
+      rescue LoadError
+        raise MissingDependency, %(add gem "anthropic" to your Gemfile to use provider "anthropic")
       end
 
       def to_api(message)

@@ -1,8 +1,10 @@
 module TinyAgent
   # What you configure: the model adapter, tools and limits. Each ask starts
   # a Run, which does the talking to the model for that one question.
+  # llm is any adapter with chat(messages:, tools:) returning a Response,
+  # usually built with Providers.build from the app's configuration.
   class Agent
-    def initialize(llm: Providers::Anthropic.new(model: MODEL), toolbox: Toolbox.default)
+    def initialize(llm:, toolbox: Toolbox.default)
       @llm = llm
       @max_turns = 6 # safety net only: a normal question ends with stop :done
       @toolbox = toolbox

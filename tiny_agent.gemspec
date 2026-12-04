@@ -9,6 +9,4 @@ Gem::Specification.new do |spec|
 
   spec.files = Dir["lib/**/*.rb"]
   spec.require_paths = ["lib"]
-
-  spec.add_dependency "anthropic", "~> 2.17"
 end

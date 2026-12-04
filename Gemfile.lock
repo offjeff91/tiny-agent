@@ -2,7 +2,6 @@ PATH
   remote: .
   specs:
     tiny_agent (0.1.0)
-      anthropic (~> 2.17)
 
 GEM
   remote: https://rubygems.org/
@@ -73,6 +72,7 @@ PLATFORMS
   arm64-darwin-24
 
 DEPENDENCIES
+  anthropic (~> 2.17)
   minitest (~> 5.25)
   rake (~> 13.2)
   standard (~> 1.57)
