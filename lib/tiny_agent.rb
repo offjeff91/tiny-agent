@@ -108,6 +108,8 @@ module TinyAgent
 
     def tool_result(call)
       {type: "tool_result", tool_use_id: call.id, content: toolbox.call(call.name, call.input).to_s}
+    rescue => e
+      {type: "tool_result", tool_use_id: call.id, content: "Error: #{e.message}", is_error: true}
     end
 
     def expecting_tool?(response)
