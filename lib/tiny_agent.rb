@@ -15,13 +15,13 @@ module TinyAgent
 
     def initialize(client = Anthropic::Client.new, model = MODEL, tools = TOOLS)
       @client = client
-      @messages = []
       @max_tokens = 16_000
       @tools = tools
       @model = model
     end
 
     def ask(question)
+      @messages = []
       response = send_simple_message!(question)
       if expecting_tool?(response)
         send_tool_message!(response)
