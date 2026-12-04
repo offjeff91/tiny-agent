@@ -47,6 +47,6 @@ App.initialize!
 # log: true prints the story of each question: its steps, time and tokens.
 TinyAgent.configure(provider: "anthropic", api_key: ENV["ANTHROPIC_API_KEY"], model: "claude-sonnet-5-5")
 require "tiny_agent/storytelling"
-Storytelling.configure(TinyAgent::Trace, log: true)
+Storytelling.configure(TinyAgent, log: true)
 
 Rackup::Server.start(app: App, Port: 3000) if __FILE__ == $PROGRAM_NAME

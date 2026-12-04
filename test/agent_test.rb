@@ -8,7 +8,7 @@ class AgentTest < Minitest::Test
 
   # recorders: and pricing: are telling settings (Storytelling.configure).
   def agent_with(*responses, recorders: [], pricing: nil, **options)
-    Storytelling.configure(TinyAgent::Trace, recorders:, pricing:)
+    Storytelling.configure(TinyAgent, recorders:, pricing:)
     @llm = FakeLLM.new(*responses)
     TinyAgent::Agent.new(llm: @llm, toolbox: TinyAgent::Toolbox.new([TestTools::Echo.new]), **options)
   end
@@ -112,7 +112,7 @@ class AgentTest < Minitest::Test
     llm = Object.new
     def llm.chat(**) = raise(IOError, "connection reset")
     memory = Storytelling::Recorders::Memory.new
-    Storytelling.configure(TinyAgent::Trace, recorders: [memory])
+    Storytelling.configure(TinyAgent, recorders: [memory])
 
     assert_raises(IOError) { TinyAgent::Agent.new(llm:).ask("Hi") }
     assert_equal :error, memory.last.status
@@ -128,7 +128,7 @@ class AgentTest < Minitest::Test
     _, warning = capture_io { result = agent.ask("Hi") }
 
     assert_equal :ok, result.status
-    assert_match(/could not record a TinyAgent::Trace: IOError: disk full/, warning)
+    assert_match(/could not record a TinyAgent::Agent::Run::Told: IOError: disk full/, warning)
     assert_equal "Hi", memory.last.question
   end
 
@@ -158,6 +158,6 @@ class AgentTest < Minitest::Test
     run = agent_with(response, pricing:).run("Hi")
     run.call
 
-    assert_in_delta 0.0045, run.trace.cost
+    assert_in_delta 0.0045, run.story.told.cost
   end
 end

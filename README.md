@@ -83,18 +83,18 @@ gem, and loads only when you require it:
 ```ruby
 require "tiny_agent/storytelling"
 
-Storytelling.configure(TinyAgent::Trace,
+Storytelling.configure(TinyAgent,
   pricing: {input_tokens: 3.0, output_tokens: 15.0}, # default: none, no costs
   log: true,                          # default: false
   logger: Logger.new($stdout),        # default: $stdout; Rails.logger in Rails
   file: "log/tiny_agent.jsonl",       # default: none, nothing saved
-  keep_for: 7,                        # default: none, keep every trace
+  keep_for: 7,                        # default: none, keep every question
   recorders: []                       # default: []
 )
 ```
 
 Without that require, the agent answers the same and tells nothing: no
-`trace`, no `TinyAgent.narrate`.
+`run.story`, no `TinyAgent.narrate`.
 
 | Key | Default | Read by | What it does |
 |---|---|---|---|
@@ -104,12 +104,12 @@ Without that require, the agent answers the same and tells nothing: no
 | `max_tokens` | `16_000` | the Anthropic adapter | The most tokens one reply may use. A reply that hits it ends the question as `:truncated`. |
 | `max_calls` | `6` | `Agent::Run` | The most model calls for one question. A question that needs more ends as `:turn_limit`. |
 | `llm` | none | `TinyAgent.configure` | An adapter already built, used instead of `provider`. Meant for tests. Only `max_calls` may go with it. |
-| `pricing` (Storytelling) | none | `Trace#cost` | What you pay per million input and output tokens, keyed like `Usage`: `input_tokens`, `output_tokens`. Without it, traces have no cost. |
+| `pricing` (Storytelling) | none | the cost in each story | What you pay per million input and output tokens, keyed like `Usage`: `input_tokens`, `output_tokens`. Without it, stories have no cost. |
 | `log` (Storytelling) | `false` | `Recorders::Log` | `true` writes the [story](#seeing-what-happened) of each question to `logger`. |
 | `logger` (Storytelling) | `Logger.new($stdout)`; `Rails.logger` in Rails | `Recorders::Log` | Where `log` writes. |
-| `file` (Storytelling) | none | `Recorders::JsonLines` | A file to save every trace in, one JSON line each. |
-| `keep_for` (Storytelling) | none | `Recorders::JsonLines` | Days to keep saved traces. Older ones are deleted on the next save. Needs `file`. |
-| `recorders` (Storytelling) | `[]` | the script, when each question ends | More recorders: any objects with `record(trace)`. |
+| `file` (Storytelling) | none | `Recorders::JsonLines` | A file to save every question in, one JSON line each. |
+| `keep_for` (Storytelling) | none | `Recorders::JsonLines` | Days to keep saved questions. Older ones are deleted on the next save. Needs `file`. |
+| `recorders` (Storytelling) | `[]` | the script, when each question ends | More recorders: any objects with `record(told)`. |
 
 `configure` keeps `max_calls` for itself and passes every
 other key to the adapter, so a key the adapter does not take, such as a typo, raises an
@@ -215,7 +215,7 @@ run = TinyAgent.agent.run("How much did I spend on rent?")
 run.call     # => the Result
 run.messages # => the question, each tool turn, and the answer
 run.turns    # => how many times the model was called
-run.trace    # => every step, its time and tokens (see below)
+run.story    # => the question told in plain English: every step, its time and tokens (see below)
 ```
 
 ### A conversation
@@ -249,14 +249,14 @@ How the pieces compare to a chat app:
 ## Seeing what happened
 
 With `require "tiny_agent/storytelling"` (see [Configuration](#configuration)),
-every question leaves a **trace**: each model call and tool run, in order,
-with how long it took and the tokens it used, then how the question ended.
-The trace tells itself in plain English:
+every question is told as a **story**: each model call and tool run, in
+order, with how long it took and the tokens it used, then how the question
+ended, in plain English:
 
 ```ruby
 run = TinyAgent.agent.run("What is my balance?")
 run.call
-puts run.trace.story
+puts run.story
 ```
 
 ```
@@ -273,23 +273,15 @@ The cost appears only when `pricing` is configured. The second line says
 how the question ended: `Answer:`, `Cut off at the token limit`, `The model
 refused`, `Stopped after 6 model calls`, or `Failed: IOError: ...` when the
 question raised. A tool that failed reads `Ran ... It failed: ...`. Texts
-longer than 200 characters are cut in the story; the trace keeps them whole.
+longer than 200 characters are cut in the story; what is saved keeps them whole.
 
-### The trace as an object
+### Behind the story
 
-```ruby
-trace = run.trace
-trace.question      # => "What is my balance?"
-trace.status        # => :ok, the Result's status, or :error if the question raised
-trace.duration      # => 0.602, in seconds
-trace.usage         # => Usage(input_tokens: 1283, output_tokens: 52), the sum of every model call's
-trace.cost          # => 0.004629, or nil without pricing
-trace.steps         # => [Call send_message, Call run_tool, Call send_message], each a Storytelling::Call
-trace.steps[1].value # => #<data TinyAgent::ToolResult tool_call_id="toolu_...", content="1032.4", error=false>
-trace.value         # => the Result the run returned
-trace.to_h          # => a plain hash, ready for JSON (written by storytelling, from the fields and steps)
-TinyAgent::Trace.from_h(hash) # => the trace back, from to_h read with symbol keys
-```
+`run.story` is a `String`. What it was told from stays out of the way, in
+`run.story.told`, for when the words are not enough: `question`, `status`,
+`duration`, `usage` (a `Usage`, the sum of every model call's), `cost` (nil
+without pricing), `steps` (each a `Storytelling::Call`), `value` (the
+`Result`) and `to_h`, a plain hash ready for JSON.
 
 ### Narrate a block
 
@@ -304,12 +296,12 @@ narration = TinyAgent.narrate do
 end
 
 puts narration     # each question's story, then "In total: questions: 2, 1.9 s, tokens: 2,090 in, 85 out, cost: $0.0086."
-narration.subjects         # the Traces, in order
+narration.stories          # each question's story, in order
 narration.total(:cost)     # the sum, or nil without pricing
 narration.value    # what the block returned
 ```
 
-Every `Run` publishes its trace when it ends, so a run built with
+Every `Run` publishes its story when it ends, so a run built with
 `agent.run` is heard as well as `ask`. `narrate` listens with
 `Storytelling.listen`, which knows nothing about agents. The
 listeners live in fiber storage, so in a web server each request hears only
@@ -317,52 +309,53 @@ its own questions, and a thread started inside the block is heard too.
 Blocks may nest: each hears what happens inside it. A question that raises
 is heard before the error goes on.
 
-### Recorders: where traces go
+### Recorders: where stories go
 
-Each finished trace goes to the configured **recorders**, also when the
-question raised. A recorder is any object with `record(trace)`. The three
+Each finished question goes to the configured **recorders**, also when it
+raised. A recorder is any object with `record(told)`, given what the story
+was told from (`told.story` is its text). The three
 below come from `Storytelling::Recorders`, which work for any subject;
-`Storytelling.configure(TinyAgent::Trace, ...)` sets them up for traces:
+`Storytelling.configure(TinyAgent, ...)` sets them up for the agent:
 
 | Recorder | Turned on by | What it does |
 |---|---|---|
 | `Storytelling::Recorders::Log` | `log: true` | Writes each story to `logger`, tagged `[tiny_agent]`: `info` when the question ended `:ok`, `warn` otherwise. The verbose mode. |
-| `Storytelling::Recorders::JsonLines` | `file: "log/tiny_agent.jsonl"` | Saves each trace as one line of JSON, `{"recorded_at": ..., "record": trace.to_h}`. With `keep_for: 7`, each save deletes the lines recorded more than 7 days ago. |
-| `Storytelling::Recorders::Memory` | `recorders: [memory]` | Keeps the last 100 traces in memory (`limit:` to change), for the console and tests. |
+| `Storytelling::Recorders::JsonLines` | `file: "log/tiny_agent.jsonl"` | Saves each question as one line of JSON, `{"recorded_at": ..., "record": told.to_h}`. With `keep_for: 7`, each save deletes the lines recorded more than 7 days ago. |
+| `Storytelling::Recorders::Memory` | `recorders: [memory]` | Keeps the last 100 in memory (`limit:` to change), for the console and tests. |
 
 ```ruby
 memory = Storytelling::Recorders::Memory.new
-Storytelling.configure(TinyAgent::Trace, pricing: {input_tokens: 3.0, output_tokens: 15.0},
+Storytelling.configure(TinyAgent, pricing: {input_tokens: 3.0, output_tokens: 15.0},
   log: true, file: "log/tiny_agent.jsonl", keep_for: 7, recorders: [memory])
 
-TinyAgent.agent.ask("What is my balance?") # the story is logged and the trace saved
+TinyAgent.agent.ask("What is my balance?") # the story is logged and saved
 memory.last.cost                            # => 0.004629
 
-# Later, read the saved traces back:
-saved = Storytelling::Recorders::JsonLines.new("log/tiny_agent.jsonl", load: TinyAgent::Trace.method(:from_h)).records
+# Later, read the saved questions back:
+saved = Storytelling::Recorders::JsonLines.new("log/tiny_agent.jsonl", load: TinyAgent::Agent::Run::Told.method(:from_h)).records
 saved.sum(&:cost)
-saved.select { |trace| trace.status != :ok }.each { |trace| puts trace.story }
+saved.select { |told| told.status != :ok }.each { |told| puts told.story }
 ```
 
-To keep traces somewhere else, such as a database table, write your own
+To keep them somewhere else, such as a database table, write your own
 recorder:
 
 ```ruby
-class TraceRecord < ApplicationRecord # question:string, status:string, cost:decimal, data:json
-  def self.record(trace)
-    create!(question: trace.question, status: trace.status, cost: trace.cost, data: trace.to_h)
+class QuestionRecord < ApplicationRecord # question:string, status:string, cost:decimal, story:text, data:json
+  def self.record(told)
+    create!(question: told.question, status: told.status, cost: told.cost, story: told.story, data: told.to_h)
   end
 end
 
 ```
 
-Outside Rails, pass it as `recorders: [TraceRecord]`. In
+Outside Rails, pass it as `recorders: [QuestionRecord]`. In
 `config/tiny_agent.yml`, which cannot hold objects, give class names:
-`recorders: [TraceRecord]` there is read as a string and the Railtie looks
+`recorders: [QuestionRecord]` there is read as a string and the Railtie looks
 the class up.
 
 A recorder that raises does not break the answer: the agent warns
-(`storytelling: TraceRecord could not record a TinyAgent::Trace: ...`) and goes on.
+(`storytelling: QuestionRecord could not record a TinyAgent::Agent::Run::Told: ...`) and goes on.
 Retention for your own recorder is yours, for example a job that deletes
 old rows.
 
@@ -377,9 +370,9 @@ Limits worth knowing:
   temporary one, so a reader never sees half a file. Several processes
   (Puma workers, a job runner) writing the same file are not coordinated:
   use a database recorder there.
-- **Retention runs on save.** Old traces are deleted when a new one is
+- **Retention runs on save.** Old questions are deleted when a new one is
   saved, not on a timer. Each save reads and rewrites the whole file, which
-  is fine for a study gem and slow for thousands of traces a day.
+  is fine for a study gem and slow for thousands of questions a day.
 - **Every run is recorded.** The script records each run when it ends,
   whether `ask` or your own `agent.run(...).call` started it.
 
@@ -418,7 +411,7 @@ test:
 
 The keys are those of [`configure`](#configuration), with the same defaults,
 so only `provider` and `model` are required; those under `telling:` go to
-`Storytelling.configure(TinyAgent::Trace, ...)`. Without a `telling:` section, nothing is
+`Storytelling.configure(TinyAgent, ...)`. Without a `telling:` section, nothing is
 told. Rails' `config_for` merges
 `shared` into the current environment's section. Notes:
 
@@ -442,7 +435,7 @@ after each code reload in development):
 2. Calls `TinyAgent.configure(**Rails.application.config_for(:tiny_agent))`,
    without the `telling:` section.
 3. With a `telling:` section, requires `tiny_agent/storytelling` and calls
-   `Storytelling.configure(TinyAgent::Trace, logger: Rails.logger, **telling)`, with
+   `Storytelling.configure(TinyAgent, logger: Rails.logger, **telling)`, with
    `file` made relative to the app's root and each name in `recorders`
    turned into its class.
 4. Eager loads the `Tools` namespace. Zeitwerk loads a class only when it is
@@ -642,8 +635,8 @@ instead, with `ANTHROPIC_API_KEY` set; that one costs tokens.
 |---|---|
 | `configure(provider:, max_calls: 6, **provider_options)`, or `llm:` instead of `provider:` and its options | Sets up the gem. See [Configuration](#configuration). |
 | `agent(keep: false)` | A new `Agent` with the configured adapter and the current tools. |
-| `narrate { ... }` | A `Trace::Narration` of every question asked in the block: `subjects` (the traces), `value`, `duration`, `total(:usage)`, `total(:cost)`, `to_s`. Made by the script, after `require "tiny_agent/storytelling"`. |
-| `Storytelling.configure(TinyAgent::Trace, pricing: nil, log: false, logger: nil, file: nil, keep_for: nil, recorders: [])` | How questions are priced, logged and saved; from the storytelling gem, once the script is required. `TinyAgent::Trace.settings[:pricing]` reads the price back; a trace's cost uses the price configured when it is read. |
+| `narrate { ... }` | A narration of every question asked in the block: `stories` (each question's text), `value`, `duration`, `total(:usage)`, `total(:cost)`, `to_s`. Made by the script, after `require "tiny_agent/storytelling"`. |
+| `Storytelling.configure(TinyAgent, pricing: nil, log: false, logger: nil, file: nil, keep_for: nil, recorders: [])` | How questions are priced, logged and saved; from the storytelling gem, once the script is required. A story's cost uses the price configured when it is told. |
 | `tools_module` | The `Tools` module, or `nil` when the app has none. |
 | `TOOLS_MODULE` | `:Tools`, the name of that module. |
 
@@ -652,7 +645,7 @@ instead, with `ANTHROPIC_API_KEY` set; that one costs tokens.
 | Method | Returns |
 |---|---|
 | `new(llm:, toolbox: Toolbox.new([]), max_calls: 6, keep: false)` | An agent. `llm` is any object with `chat(messages:, tools:)` returning a `Response`. |
-| `ask(question)` | A `Result`. With `keep: true`, the question is sent after `messages`, and it and its answer are added to `messages` when the status is `:ok`. Hands the trace to every recorder, also when the question raises. |
+| `ask(question)` | A `Result`. With `keep: true`, the question is sent after `messages`, and it and its answer are added to `messages` when the status is `:ok`. Hands the story's record to every recorder, also when the question raises. |
 | `run(question, history: [])` | An `Agent::Run`, not started. `history` is earlier messages to send before the question. |
 | `messages` | The conversation's history, an array of message hashes. Always empty without `keep: true`. |
 
@@ -663,7 +656,7 @@ instead, with `ANTHROPIC_API_KEY` set; that one costs tokens.
 | `call` | A `Result`. Runs the loop once; call it once. |
 | `messages` | The history of this question, in the gem's message format (below). |
 | `turns` | How many times the model was called. |
-| `trace` | The `Trace` of this question, filled in as the run goes. |
+| `story` | This question told in plain English, a `String`, as far as the run has gone; `story.told` is the record behind it. |
 
 ### Messages
 
@@ -689,9 +682,8 @@ Every message in a history is one of three hashes:
 
 | Class | Methods |
 |---|---|
-| `Trace` | A `Storytelling::Chronicle`, which gives `started_at`, `finished_at`, `status`, `error`, `steps` (each a `Storytelling::Call`), `value`, `duration`, `ok?`, `story`, `to_h` and `Trace.from_h(hash)`. Made by the script, with `question`, `history_size`, `usage` (a `Usage`, the sum of its model calls'), and `cost`, from the configured `pricing`. |
-| `lib/tiny_agent/storytelling.rb` | The script, the only file that knows storytelling: it makes `Trace` and `Trace::Narration`, tells `trace.story`, and records each trace. |
-| `Trace::Narration` | A `Storytelling::Narration` of traces, made by the script: `subjects`, `value`, `duration`, `total(name)`, `to_s`; its summary is in `storytelling.en.yml`. |
+| `Run::Told` | The record behind each story, made by the script and hidden: a `Storytelling::Chronicle` with `question`, `history_size`, `usage`, `cost`, `steps`, `status`, `value`, `duration`, `to_h` and `from_h`. Reached through `run.story.told`, or given to recorders. |
+| `lib/tiny_agent/storytelling.rb` | The script, the only file that knows storytelling: it tells `run.story`, defines `TinyAgent.narrate`, and records each question. |
 
 `Storytelling.tell`, `Narrated`, `Chronicle`, `Story`, `Narrator`, `Narration`, `listen`,
 `publish` and the recorders come from the storytelling gem: see [its README](../storytelling/README.md#api-reference).
@@ -724,9 +716,9 @@ Read the files in this order; each builds on the previous ones.
 | `lib/tiny_agent/tool.rb` | An abstract base class. A tool defines `name`, `description`, `input_schema` and `call(input)`; the base turns failures into error results. |
 | `lib/tiny_agent/missing_tool.rb` | The Null Object pattern: what the toolbox returns for a tool name the model made up. |
 | `lib/tiny_agent/toolbox.rb` | Finding a tool by name, and discovering every tool in a module by reflection. |
-| `lib/tiny_agent/agent/run.rb` | **The loop.** One run per question: call the model, run tools, record history and the trace, repeat. |
+| `lib/tiny_agent/agent/run.rb` | **The loop.** One run per question: call the model, run tools, record history and the story, repeat. |
 | `lib/tiny_agent/result.rb` | Why the loop stopped, as a status the caller can act on. |
-| `lib/tiny_agent/agent.rb` | The configuration: adapter, tools, limits, and whether questions share a history. Builds a run per question and hands its trace to the recorders. |
+| `lib/tiny_agent/agent.rb` | The configuration: adapter, tools, limits, and whether questions share a history. Builds a run per question and hands its story to the recorders. |
 | `lib/tiny_agent/usage.rb` | Tokens as the provider reports them in each `Response`. |
 | `lib/tiny_agent/storytelling.rb` | **Everything told, in one script.** Which method of `Run` is the story, which are its steps, what each response, tool result and status reads like. |
 | `lib/tiny_agent/providers/anthropic.rb` | An adapter: translates the gem's messages to the Anthropic Messages API and back. |
@@ -748,7 +740,7 @@ ask(question)
        │     no  ─▶ still :tool_use ?   yes ─▶ Result :turn_limit
        │                                no  ─▶ record the answer if :done
        │                                       Result.from(response)   :ok, :truncated, :refused, :unexpected_stop
-       └─ the script: the trace hears how it ended, then is published
+       └─ the script: the story hears how it ended, then is published
 ```
 
 The loop itself is a few lines in `Agent::Run#call`, with no telling
@@ -769,17 +761,17 @@ The telling is in one script, `lib/tiny_agent/storytelling.rb`:
 
 ```ruby
 Storytelling.tell TinyAgent::Agent::Run do
-  record "TinyAgent::Trace" do
-    fields question: -> { @messages.last[:text] }, history_size: -> { @messages.size - 1 }
-  end
+  fields question: -> { @messages.last[:text] }, history_size: -> { @messages.size - 1 }
 
-  tell_story_of :call, say: :status do # run.trace; its end told by the Result's status
+  tell_story_of :call, say: :status do # run.story; its end told by the Result's status
     say :stop, from: :send_message      # each model call, told by why the model stopped
     say :error, from: :run_tool         # each tool run, by whether it failed
   end
 
-  total "send_message.usage"   # trace.usage: every model call's tokens, added up
-  price "usage", per: 1_000_000 # trace.cost: each kind of token times settings[:pricing]
+  total "send_message.usage"   # usage: every model call's tokens, added up
+  price "usage", per: 1_000_000 # cost: each kind of token times settings[:pricing]
+
+  narration on: TinyAgent        # TinyAgent.narrate { }
 end
 ```
 
@@ -793,18 +785,16 @@ script, like a Rails locale: `ok: 'Answer: "%{text}"'`, filled with the
 
 `tell` checks that `call`, `send_message` and `run_tool` exist, then
 wraps them from outside (a prepended module, `Run::Narrated`). Calling
-`call` builds the `Trace` from what `with:` gives, the only things code
-cannot show, runs the loop, then tells the trace how it ended:
-`finished(result, at:)`, or `failed(error, at:)` and the error raised
-again, so the trace sees the failure and the caller still gets it. Either
-way it then publishes the trace. Each `send_message` and `run_tool` is
-timed and kept as a `Storytelling::Call` with its raw value; the script's
-blocks turn them into words only when someone reads `trace.story`, so a
-trace read back from the file tells the same story. `run.trace` is `nil`
-until `call` starts.
+`call` starts a record behind the story (a hidden `Run::Told`) with the
+fields' lambdas read inside the run, runs the loop, then notes how it
+ended: its value, or the error, raised again so the caller still gets it.
+Either way it then publishes it. Each `send_message` and `run_tool` is
+timed and kept with its raw value; the YAML turns them into words only
+when someone reads `run.story`, so a question read back from the file
+tells the same story. `run.story` is `nil` until `call` starts.
 
 The story must end with its value. A `return` inside it would leave before
-the trace hears how it ended, so storytelling raises
+the story hears how it ended, so storytelling raises
 `Storytelling::Narrator::Unfinished` instead. That is why the turn limit
 is part of the `while` condition and not an early `return`.
 
@@ -818,7 +808,7 @@ is part of the `while` condition and not an early `return`.
 | The reply was cut off by the token limit | `Result.from` | `:truncated`, with the partial text. No tools run. |
 | The model refused | `Result.from` | `:refused`. |
 | The model keeps asking for tools | `Agent::Run` | `:turn_limit` after `max_calls` calls (6 by default). |
-| The adapter raises (network, rate limit) | `narrate` in `Agent::Run` records it and re-raises | The trace ends `:error` with the message and is recorded; the caller gets the exception. |
+| The adapter raises (network, rate limit) | `narrate` in `Agent::Run` records it and re-raises | The story ends `:error` with the message and is recorded; the caller gets the exception. |
 | A recorder raises | `Agent#ask` | A warning; the answer is returned anyway. |
 
 ### Design decisions worth discussing
@@ -856,9 +846,9 @@ the history that shows the change.
   trade-off: such an agent holds state, so it is one per chat, not one per
   app. It keeps a question only when it ends `:ok`, so the history never
   ends with tool calls that have no results, which the API would reject.
-- **`Trace` is data, the script is words.** The trace holds the raw
-  facts and converts to a hash; the script only reads it. A web page or a different
-  format would be another reader of the same trace.
+- **The record is data, the story is words.** Behind each story, a hidden
+  record holds the raw facts and converts to a hash; the texts only read
+  it. A web page or a different format would be another reader of it.
 - **Storytelling is its own gem.** Telling, listening and recording know
   nothing about agents, so they left. What stays is the agent's vocabulary,
   in one script: `Storytelling.tell` names the methods and gives a block
@@ -872,11 +862,11 @@ the history that shows the change.
   storytelling does the timing, recording and publishing. Fiber storage, not a
   global, holds the listeners, so concurrent requests do not hear each
   other.
-- **Recorders are duck-typed, both ways.** Anything with `record(trace)`
+- **Recorders are duck-typed, both ways.** Anything with `record(told)`
   works as a recorder: a class, an object, an Active Record model. And the
   three in `Storytelling` ask little of what they record: `story` and
   `ok?` for the log, `to_h` for the file. That is why they could move out
-  of tiny_agent: a trace is just one subject they can keep.
+  of tiny_agent: an agent's question is just one subject they can keep.
 - **Watching never breaks answering.** A recorder that raises only warns.
   A question that raises is still recorded, then raises again.
 - **No price table.** Prices change and differ by model and contract, so
@@ -916,7 +906,7 @@ Ways to learn more by changing the code:
 5. Write an Active Record recorder and a page that lists the stories of
    the last day's questions, with their total cost.
 6. Stream the steps as they happen: let a recorder see each step, not only
-   the finished trace. What would `Trace` need?
+   the finished story. What would the record behind it need?
 7. Keep a conversation across HTTP requests in Rails. `messages` holds
    `ToolCall` and `ToolResult` objects: how would you store and rebuild them?
 

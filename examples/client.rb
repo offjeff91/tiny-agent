@@ -16,7 +16,7 @@
 # through the Gemfile.
 require "bundler/setup"
 require "tiny_agent"
-require "tiny_agent/storytelling" # TinyAgent.narrate, stories, costs and saved traces
+require "tiny_agent/storytelling" # TinyAgent.narrate, stories, costs and saved questions
 require "tmpdir"
 
 # The user's data, and the tools that read it.
@@ -147,11 +147,11 @@ end
 
 real = ARGV.include?("--real")
 model = real ? TinyAgent::Providers.build("anthropic", model: "claude-sonnet-5-5") : PretendModel.new
-traces = File.join(Dir.tmpdir, "tiny_agent_client.jsonl")
+saved = File.join(Dir.tmpdir, "tiny_agent_client.jsonl")
 
 # Example prices, in dollars per million tokens; check your provider's.
 TinyAgent.configure(llm: Narrated.new(model))
-Storytelling.configure TinyAgent::Trace, file: traces, keep_for: 7,
+Storytelling.configure TinyAgent, file: saved, keep_for: 7,
   pricing: {input_tokens: 3.0, output_tokens: 15.0}
 
 # keep: true makes it a conversation: each question goes with the earlier ones.
@@ -165,7 +165,7 @@ ask = lambda do |question|
   result = narration.value
   puts Color.green("Agent (#{result.status}): #{result.text}")
   puts Color.dim("\n   The story of this question:")
-  puts narration.subjects.first.story.gsub(/^(?=.)/, "   ")
+  puts narration.stories.first.gsub(/^(?=.)/, "   ")
 end
 
 # The whole session in one more narrate: blocks may nest, each hears its own.
@@ -187,5 +187,5 @@ session = TinyAgent.narrate do
 end
 
 puts Color.bold("\n#{session.to_s.lines.last}")
-puts Color.dim("Every trace is also saved, for 7 days, in #{traces} " \
-  "(#{Storytelling::Recorders::JsonLines.new(traces).records.size} there now).")
+puts Color.dim("Every question is also saved, for 7 days, in #{saved} " \
+  "(#{Storytelling::Recorders::JsonLines.new(saved).records.size} there now).")

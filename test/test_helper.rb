@@ -28,7 +28,7 @@ module ResetTinyAgent
     %i[@llm @max_calls].each do |name|
       TinyAgent.remove_instance_variable(name) if TinyAgent.instance_variable_defined?(name)
     end
-    Storytelling.configure(TinyAgent::Trace)
+    Storytelling.configure(TinyAgent)
     Object.send(:remove_const, :Tools) if Object.const_defined?(:Tools)
   end
 end

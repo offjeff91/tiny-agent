@@ -7,11 +7,11 @@ module TinyAgent
   #
   # A telling: section, when there is one, loads the storytelling script
   # (lib/tiny_agent/storytelling.rb) and goes to Storytelling.configure for
-  # TinyAgent::Trace. There log: true writes to Rails.logger, and a file:
+  # TinyAgent. There log: true writes to Rails.logger, and a file:
   # is relative to the app's root, so
   # "log/tiny_agent.jsonl" lands in the app's log folder. recorders: lists
   # class names, since YAML cannot hold objects; each class must answer
-  # record(trace) itself, like an Active Record model.
+  # record(told) itself, like an Active Record model.
   class Railtie < Rails::Railtie
     # to_prepare runs at boot and again after each code reload in development.
     config.to_prepare { Railtie.setup(Rails.application) }
@@ -31,7 +31,7 @@ module TinyAgent
       require "tiny_agent/storytelling"
       telling[:file] = app.root.join(telling[:file]).to_s if telling[:file]
       telling[:recorders] = telling[:recorders].map { |name| Object.const_get(name) } if telling[:recorders]
-      ::Storytelling.configure(Trace, logger: Rails.logger, **telling)
+      ::Storytelling.configure(TinyAgent, logger: Rails.logger, **telling)
     end
   end
 end

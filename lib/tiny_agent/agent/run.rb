@@ -13,8 +13,8 @@ module TinyAgent
     #
     # The run has no telling in it. lib/tiny_agent/storytelling.rb, the
     # script, tells storytelling that call is the story and send_message and
-    # run_tool its steps; from there each run fills a Trace, readable as
-    # trace once call has started. clock is for tests: anything with call
+    # run_tool its steps; from there each run tells a story, readable as
+    # story once call has started. clock is for tests: anything with call
     # returning the current Time.
     class Run
       # The history of this question (with the model's final answer once it

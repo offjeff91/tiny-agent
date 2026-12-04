@@ -7,8 +7,8 @@ class StoryTest < Minitest::Test
   def usage(input, output) = TinyAgent::Usage.new(input_tokens: input, output_tokens: output)
 
   def trace(history_size: 0, pricing: {input_tokens: 3.0, output_tokens: 15.0})
-    Storytelling.configure(TinyAgent::Trace, pricing:)
-    TinyAgent::Trace.new(question: "How much did I spend on rent?", started_at: Time.utc(2026, 12, 4, 10), history_size:)
+    Storytelling.configure(TinyAgent, pricing:)
+    TinyAgent::Agent::Run::Told.new(question: "How much did I spend on rent?", started_at: Time.utc(2026, 12, 4, 10), history_size:)
   end
 
   def rent_call = TinyAgent::ToolCall.new(id: "toolu_1", name: "get_category_total", input: {category_id: 3})

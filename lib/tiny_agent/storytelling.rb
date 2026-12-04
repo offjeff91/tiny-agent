@@ -1,9 +1,7 @@
 require "storytelling"
 
 Storytelling.tell TinyAgent::Agent::Run do
-  record "TinyAgent::Trace" do
-    fields question: -> { @messages.last[:text] }, history_size: -> { @messages.size - 1 }
-  end
+  fields question: -> { @messages.last[:text] }, history_size: -> { @messages.size - 1 }
 
   tell_story_of :call, say: :status do
     say :stop, from: :send_message

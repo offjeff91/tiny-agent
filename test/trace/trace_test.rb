@@ -10,8 +10,8 @@ class TraceTest < Minitest::Test
   # A finished trace: a tool call, the tool's error, then the answer.
   def finished_trace(pricing: {input_tokens: 3.0, output_tokens: 15.0})
     call = TinyAgent::ToolCall.new(id: "toolu_1", name: "get_category_total", input: {category_id: 3})
-    Storytelling.configure(TinyAgent::Trace, pricing:)
-    trace = TinyAgent::Trace.new(question: "Rent?", started_at: Time.utc(2026, 12, 4, 10), history_size: 2)
+    Storytelling.configure(TinyAgent, pricing:)
+    trace = TinyAgent::Agent::Run::Told.new(question: "Rent?", started_at: Time.utc(2026, 12, 4, 10), history_size: 2)
     trace.steps << model_call(TinyAgent::Response.new(stop: :tool_use, tool_calls: [call], usage: usage(800, 40)), duration: 1.25)
     trace.steps << tool_run(call, TinyAgent::ToolResult.new(tool_call_id: "toolu_1", content: "Error: boom", error: true), duration: 0.01)
     trace.steps << model_call(TinyAgent::Response.new(stop: :done, text: "900.00", usage: usage(200, 60)), duration: 2.0)
@@ -39,14 +39,14 @@ class TraceTest < Minitest::Test
   end
 
   def test_an_unfinished_trace_has_no_duration
-    assert_nil TinyAgent::Trace.new(question: "Hi", started_at: Time.now).duration
+    assert_nil TinyAgent::Agent::Run::Told.new(question: "Hi", started_at: Time.now).duration
   end
 
   def test_survives_a_trip_through_json
     trace = finished_trace
     json = JSON.generate(trace.to_h)
 
-    copy = TinyAgent::Trace.from_h(JSON.parse(json, symbolize_names: true))
+    copy = TinyAgent::Agent::Run::Told.from_h(JSON.parse(json, symbolize_names: true))
 
     assert_equal trace.to_h, copy.to_h
     assert_equal trace.steps, copy.steps

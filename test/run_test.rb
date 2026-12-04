@@ -119,19 +119,19 @@ class RunTest < Minitest::Test
 
     run.call
 
-    first, tool, last = run.trace.steps
+    first, tool, last = run.story.told.steps
     assert_equal [:send_message, [], "Let me check.", 0.5], [first.name, first.args, first.value.text, first.duration]
     assert_equal [:run_tool, [call], "echo a", 0.5], [tool.name, tool.args, tool.value.content, tool.duration]
     assert_equal ["Done", usage(150, 10)], [last.value.text, last.value.usage]
   end
 
   def test_the_trace_tells_how_the_run_ended_and_its_totals
-    Storytelling.configure(TinyAgent::Trace, pricing: {input_tokens: 3.0, output_tokens: 15.0})
+    Storytelling.configure(TinyAgent, pricing: {input_tokens: 3.0, output_tokens: 15.0})
     run = run_with(TinyAgent::Response.new(stop: :done, text: "Hello", usage: usage(1_000, 100)))
 
     run.call
 
-    trace = run.trace
+    trace = run.story.told
     assert_equal "Hi", trace.question
     assert_equal :ok, trace.status
     assert_equal Time.utc(2026, 12, 4, 10, 0, 0), trace.started_at
@@ -145,7 +145,7 @@ class RunTest < Minitest::Test
 
     run.call
 
-    assert_equal 2, run.trace.history_size
+    assert_equal 2, run.story.told.history_size
   end
 
   def test_a_turn_limit_is_recorded_in_the_trace
@@ -153,7 +153,7 @@ class RunTest < Minitest::Test
 
     run.call
 
-    assert_equal :turn_limit, run.trace.status
+    assert_equal :turn_limit, run.story.told.status
   end
 
   def test_publishes_the_trace_when_it_ends
@@ -161,11 +161,11 @@ class RunTest < Minitest::Test
 
     heard = Storytelling.listen { run.call }
 
-    assert_equal [run.trace], heard
+    assert_equal [run.story.told], heard
   end
 
   def test_there_is_no_trace_before_the_run_starts
-    assert_nil run_with(FakeLLM.text("Hello")).trace
+    assert_nil run_with(FakeLLM.text("Hello")).story
   end
 
   def test_a_model_call_that_raises_is_recorded_and_raised_again
@@ -174,9 +174,9 @@ class RunTest < Minitest::Test
     run = TinyAgent::Agent::Run.new("Hi", llm:, toolbox: @toolbox, max_calls: 6, clock: FakeClock.new)
 
     heard = Storytelling.listen { assert_raises(IOError) { run.call } }
-    assert_equal [run.trace], heard
-    assert_equal :error, run.trace.status
-    assert_equal "IOError: connection reset", run.trace.error
-    assert run.trace.finished_at
+    assert_equal [run.story.told], heard
+    assert_equal :error, run.story.told.status
+    assert_equal "IOError: connection reset", run.story.told.error
+    assert run.story.told.finished_at
   end
 end

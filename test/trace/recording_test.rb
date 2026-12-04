@@ -2,7 +2,7 @@ require "test_helper"
 require "stringio"
 require "tmpdir"
 
-# Storytelling.configure(TinyAgent::Trace, ...): how questions are priced,
+# Storytelling.configure(TinyAgent, ...): how questions are priced,
 # logged and saved.
 class RecordingTest < Minitest::Test
   include ResetTinyAgent
@@ -21,7 +21,7 @@ class RecordingTest < Minitest::Test
     memory = Storytelling::Recorders::Memory.new
     usage = TinyAgent::Usage.new(input_tokens: 1_000, output_tokens: 100)
     TinyAgent.configure(llm: FakeLLM.new(TinyAgent::Response.new(stop: :done, usage:)))
-    Storytelling.configure(TinyAgent::Trace, pricing: {input_tokens: 3.0, output_tokens: 15.0}, recorders: [memory])
+    Storytelling.configure(TinyAgent, pricing: {input_tokens: 3.0, output_tokens: 15.0}, recorders: [memory])
 
     TinyAgent.agent.ask("Hi")
 
@@ -31,7 +31,7 @@ class RecordingTest < Minitest::Test
   def test_log_writes_each_story_to_the_logger
     output = StringIO.new
     TinyAgent.configure(llm: FakeLLM.new(FakeLLM.text("Hello")))
-    Storytelling.configure(TinyAgent::Trace, log: true, logger: Logger.new(output))
+    Storytelling.configure(TinyAgent, log: true, logger: Logger.new(output))
 
     TinyAgent.agent.ask("Hi")
 
@@ -42,7 +42,7 @@ class RecordingTest < Minitest::Test
     # Inside the block: the logger holds on to the $stdout of when it was built.
     assert_output(/Question: "Hi"/) do
       TinyAgent.configure(llm: FakeLLM.new(FakeLLM.text("Hello")))
-      Storytelling.configure(TinyAgent::Trace, log: true)
+      Storytelling.configure(TinyAgent, log: true)
       TinyAgent.agent.ask("Hi")
     end
   end
@@ -51,17 +51,17 @@ class RecordingTest < Minitest::Test
     Dir.mktmpdir do |dir|
       path = File.join(dir, "traces.jsonl")
       TinyAgent.configure(llm: FakeLLM.new(FakeLLM.text("One"), FakeLLM.text("Two")))
-      Storytelling.configure(TinyAgent::Trace, file: path, keep_for: 7)
+      Storytelling.configure(TinyAgent, file: path, keep_for: 7)
 
       TinyAgent.agent.ask("First")
       TinyAgent.agent.ask("Second")
 
-      assert_equal ["First", "Second"], Storytelling::Recorders::JsonLines.new(path, load: TinyAgent::Trace.method(:from_h)).records.map(&:question)
+      assert_equal ["First", "Second"], Storytelling::Recorders::JsonLines.new(path, load: TinyAgent::Agent::Run::Told.method(:from_h)).records.map(&:question)
     end
   end
 
   def test_keep_for_without_file_is_rejected
-    error = assert_raises(ArgumentError) { Storytelling.configure(TinyAgent::Trace, keep_for: 7) }
+    error = assert_raises(ArgumentError) { Storytelling.configure(TinyAgent, keep_for: 7) }
 
     assert_match(/needs file:/, error.message)
   end
