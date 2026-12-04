@@ -264,9 +264,9 @@ Question: "What is my balance?"
 Answer: "Your balance is 1,032.40."
 Took 602 ms, 2 model calls, 1 tool run, 1,335 tokens (1,283 in, 52 out), cost $0.0046.
 
-1. Asked the model (301 ms, 650 tokens). It asked to run get_balance {}.
+1. Asked the model (301 ms, 620 tokens in, 30 out). It asked to run get_balance.
 2. Ran get_balance {} (0 ms): 1032.4
-3. Asked the model again, with the tool results (301 ms, 685 tokens). It answered: "Your balance is 1,032.40."
+3. Asked the model (301 ms, 663 tokens in, 22 out). It answered: "Your balance is 1,032.40."
 ```
 
 The cost appears only when `pricing` is configured. The second line says
@@ -789,7 +789,8 @@ Storytelling.tell TinyAgent::Agent::Run do
 end
 ```
 
-The sentences for each way a question ends live in
+The sentences for each way a question ends, and for each model call by
+why the model stopped (`step :send_message, by: :stop`), live in
 `lib/tiny_agent/storytelling.en.yml`, found by its name next to the
 script, like a Rails locale: `ok: 'Answer: "%{text}"'`, filled with the
 `Result`'s members, `%{error}` and `%{took}`.

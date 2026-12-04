@@ -9,3 +9,13 @@ outcome:
   unexpected_stop: "Stopped: the model stopped for a reason the gem does not know."
   error: "Failed: %{error}"
   running: "Still running."
+
+# One line per model call (send_message), by why the model stopped: the
+# Response's stop. %{tool_calls.name} is the name of every tool it asked for.
+steps:
+  send_message:
+    tool_use: "Asked the model (%{took}, %{usage.input_tokens} tokens in, %{usage.output_tokens} out). It asked to run %{tool_calls.name}."
+    done: 'Asked the model (%{took}, %{usage.input_tokens} tokens in, %{usage.output_tokens} out). It answered: "%{text}"'
+    truncated: 'Asked the model (%{took}, %{usage.input_tokens} tokens in, %{usage.output_tokens} out). It ran out of tokens: "%{text}"'
+    refused: "Asked the model (%{took}). It refused."
+    other: "Asked the model (%{took}). It stopped for a reason the gem does not know."

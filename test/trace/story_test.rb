@@ -23,20 +23,20 @@ class StoryTest < Minitest::Test
       Answer: "You spent 900.00 on rent."
       Took 3.5 s, 2 model calls, 1 tool run, 1,100 tokens (1,000 in, 100 out), cost $0.0045.
 
-      1. Asked the model (1.5 s, 840 tokens). It asked to run get_category_total {"category_id":3}.
+      1. Asked the model (1.5 s, 800 tokens in, 40 out). It asked to run get_category_total.
       2. Ran get_category_total {"category_id":3} (10 ms): 900.0
-      3. Asked the model again, with the tool results (2.0 s, 260 tokens). It answered: "You spent 900.00 on rent."
+      3. Asked the model (2.0 s, 200 tokens in, 60 out). It answered: "You spent 900.00 on rent."
     STORY
   end
 
-  def test_tells_what_the_model_said_with_its_tool_calls_and_a_failed_tool
+  def test_tells_the_tools_the_model_asked_for_and_a_failed_tool
     trace = trace(pricing: nil)
     trace.steps << model_call(TinyAgent::Response.new(stop: :tool_use, text: "Let me check.", tool_calls: [rent_call]), duration: 0.2)
     trace.steps << tool_run(rent_call, TinyAgent::ToolResult.new(tool_call_id: "toolu_1", content: "Error: kaboom", error: true), duration: 0.002)
 
     lines = trace.story.lines(chomp: true)
 
-    assert_equal %(1. Asked the model (200 ms, 0 tokens). It said "Let me check." and asked to run get_category_total {"category_id":3}.), lines[4]
+    assert_equal %(1. Asked the model (200 ms, 0 tokens in, 0 out). It asked to run get_category_total.), lines[4]
     assert_equal %(2. Ran get_category_total {"category_id":3} (2 ms). It failed: Error: kaboom), lines[5]
     refute_match(/cost/, lines[2])
   end

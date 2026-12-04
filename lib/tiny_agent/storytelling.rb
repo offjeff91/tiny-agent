@@ -22,9 +22,9 @@ require "storytelling"
 #   Answer: "You spent 900.00 on rent."
 #   Took 3.5 s, 2 model calls, 1 tool run, 1,100 tokens (1,000 in, 100 out), cost $0.0045.
 #
-#   1. Asked the model (1.5 s, 840 tokens). It asked to run get_category_total {"category_id":3}.
+#   1. Asked the model (1.5 s, 800 tokens in, 40 out). It asked to run get_category_total.
 #   2. Ran get_category_total {"category_id":3} (10 ms): 900.0
-#   3. Asked the model again, with the tool results (2.0 s, 260 tokens). It answered: "You spent 900.00 on rent."
+#   3. Asked the model (2.0 s, 200 tokens in, 60 out). It answered: "You spent 900.00 on rent."
 Storytelling.tell TinyAgent::Agent::Run do
   # The record of one question: every model call (send_message) and tool
   # run (run_tool) as a Storytelling::Call with its raw value, then how it
@@ -49,9 +49,9 @@ Storytelling.tell TinyAgent::Agent::Run do
     with: -> { {question: @messages.last[:text], history_size: @messages.size - 1, pricing: TinyAgent::Telling.pricing} }
   record_to { TinyAgent::Telling.recorders }
 
-  step :send_message do |response, took|
-    "#{asked} (#{took}, #{number(tokens(response.usage))} tokens). #{what_the_model_did(response)}"
-  end
+  # Its lines are in storytelling.en.yml, under steps.send_message, by
+  # why the model stopped.
+  step :send_message, by: :stop
 
   step :run_tool do |result, took, call|
     ran = "Ran #{call.name} #{JSON.generate(call.input)} (#{took})"
@@ -104,25 +104,6 @@ Storytelling.tell TinyAgent::Agent::Run do
       parts << format("cost $%.4f", chronicle.cost) if chronicle.cost
       "#{parts.join(", ")}."
     end
-
-    def asked
-      step.equal?(calls(:send_message).first) ? "Asked the model" : "Asked the model again, with the tool results"
-    end
-
-    def what_the_model_did(response)
-      case response.stop
-      when :tool_use
-        tools = response.tool_calls.map { |call| "#{call.name} #{JSON.generate(call.input)}" }.join(", ")
-        said = response.text.empty? ? "It" : "It said #{quote(response.text)} and"
-        "#{said} asked to run #{tools}."
-      when :done then "It answered: #{quote(response.text)}"
-      when :truncated then "It ran out of tokens: #{quote(response.text)}"
-      when :refused then "It refused."
-      else "It stopped for a reason the gem does not know."
-      end
-    end
-
-    def tokens(usage) = usage.input_tokens + usage.output_tokens
   end
 end
 
