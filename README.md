@@ -2,7 +2,7 @@
 
 A small LLM agent loop in plain Ruby, written to be read.
 
-The whole library is under 500 lines. It is meant for learning how an agent
+The whole library is about 430 lines. It is meant for learning how an agent
 works inside: how the loop decides to keep going, how tool calls travel
 between the model and your code, and where a provider such as Anthropic
 plugs in. Read it in an afternoon, run the tests, change things.
@@ -10,6 +10,20 @@ plugs in. Read it in an afternoon, run the tests, change things.
 > **Not for production.** If you need a maintained, multi-provider LLM
 > library for Ruby or Rails, use [RubyLLM](https://rubyllm.com). tiny_agent
 > follows a similar design on purpose, so what you learn here carries over.
+
+**Contents:**
+[The idea](#the-idea-in-one-paragraph) ·
+[Quick start](#quick-start) ·
+[Configuration](#configuration) ·
+[Writing tools](#writing-tools) ·
+[Asking questions](#asking-questions) ·
+[Rails](#rails) ·
+[The tool generator](#the-tool-generator) ·
+[A Rails app in one file](#a-rails-app-in-one-file) ·
+[API reference](#api-reference) ·
+[How it works](#how-it-works) ·
+[Running the tests](#running-the-tests) ·
+[Exercises](#exercises)
 
 ## The idea in one paragraph
 
@@ -19,7 +33,464 @@ it asks to run tools instead, the agent runs them, sends the results back,
 and asks again. It repeats until the model stops asking for tools, or until
 a call limit is reached as a safety net.
 
-## Reading order
+## Quick start
+
+```ruby
+# Gemfile: gem "tiny_agent" and gem "anthropic"
+require "tiny_agent"
+
+module Tools
+  class GetBalance < TinyAgent::Tool
+    def name = "get_balance"
+    def description = "The user's current balance."
+    def input_schema = {type: "object", properties: {}}
+    def call(_input) = 1032.40
+  end
+end
+
+TinyAgent.configure(provider: "anthropic", api_key: ENV["ANTHROPIC_API_KEY"], model: "claude-sonnet-5-5")
+
+result = TinyAgent.agent.ask("What is my balance?")
+result.status # => :ok
+result.text   # => "Your balance is 1,032.40."
+```
+
+## Configuration
+
+`TinyAgent.configure` is called once, when the app starts. In Rails the gem
+calls it for you from `config/tiny_agent.yml` (see [Rails](#rails)).
+
+```ruby
+TinyAgent.configure(
+  provider: "anthropic",              # required, unless llm: is given
+  api_key: ENV["ANTHROPIC_API_KEY"],  # default: ENV["ANTHROPIC_API_KEY"]
+  model: "claude-sonnet-5-5",         # required, no default
+  max_tokens: 16_000,                 # default: 16_000
+  max_calls: 6                        # default: 6
+)
+```
+
+| Key | Default | Read by | What it does |
+|---|---|---|---|
+| `provider` | none | `Providers.build` | Which adapter to build. Only `"anthropic"` exists; a string or a symbol. |
+| `api_key` | `ENV["ANTHROPIC_API_KEY"]` | the Anthropic adapter | The API key. Blank counts as missing. |
+| `model` | none, required | the Anthropic adapter | The model id sent with every request. |
+| `max_tokens` | `16_000` | the Anthropic adapter | The most tokens one reply may use. A reply that hits it ends the question as `:truncated`. |
+| `max_calls` | `6` | `Agent::Run` | The most model calls for one question. A question that needs more ends as `:turn_limit`. |
+| `llm` | none | `TinyAgent.configure` | An adapter already built, used instead of `provider`. Meant for tests. With it, the provider keys are not used. |
+
+`configure` keeps `max_calls` for itself and passes every other key to the
+adapter, so a key the adapter does not take, such as a typo, raises an
+`ArgumentError` at boot.
+
+### Errors at boot
+
+All of them are raised by `TinyAgent.configure`, so a misconfigured app does
+not start, rather than failing on its first question.
+
+| Error | When | Message |
+|---|---|---|
+| `TinyAgent::Providers::MissingApiKey` | No `api_key` and no `ANTHROPIC_API_KEY` | `ANTHROPIC_API_KEY is not set: export it or pass api_key: to the anthropic provider` |
+| `TinyAgent::Providers::MissingDependency` | The `anthropic` gem is not in the Gemfile | `add gem "anthropic" to your Gemfile to use provider "anthropic"` |
+| `TinyAgent::Providers::UnknownProvider` | `provider` is missing or not `anthropic` | `unknown provider "openai"; available: anthropic` |
+| `ArgumentError` | A key no one takes, or `model` missing | `unknown keyword: :temprature`, `missing keyword: :model` |
+
+And one later: `TinyAgent.agent` or `TinyAgent.conversation` before
+`configure` raises `TinyAgent::NotConfigured` (`call TinyAgent.configure first`).
+
+## Writing tools
+
+A tool is a subclass of `TinyAgent::Tool` in a top-level `Tools` module.
+That module is the convention: there is nothing to register. Every
+`TinyAgent::Tool` subclass defined directly in it is offered to the model,
+in order of tool name. An app with no `Tools` module gets an agent with no
+tools.
+
+A tool defines four methods:
+
+| Method | Returns | Used for |
+|---|---|---|
+| `name` | String, snake_case | What the model calls the tool by. |
+| `description` | String | What the model reads to decide when to use it. Write it for the model. |
+| `input_schema` | Hash, a JSON Schema object | The parameters the model must send. |
+| `call(input)` | Anything | The work. The return value is sent to the model as text, with `to_s`. |
+
+```ruby
+module Tools
+  class GetCategoryTotal < TinyAgent::Tool
+    TOTALS = {7 => 132.40, 3 => 900.00}
+
+    def name = "get_category_total"
+    def description = "Total spent in one category, given the category id."
+
+    def input_schema
+      {type: "object",
+       properties: {category_id: {type: "integer", description: "Id from find_category"}},
+       required: ["category_id"]}
+    end
+
+    def call(input)
+      TOTALS.fetch(input[:category_id]) # input has symbol keys
+    end
+  end
+end
+```
+
+Rules worth knowing:
+
+- **Built with no arguments.** The toolbox calls `new` on each class, so a
+  tool cannot take constructor arguments. Read what it needs inside `call`.
+- **Errors go to the model.** If `call` raises a `StandardError` (like
+  `KeyError` above), the model gets `Error: <message>` as an error result
+  and the question goes on: the model can try again or explain.
+- **A missing method fails loudly.** The base class raises
+  `NotImplementedError` for any of the four methods a subclass did not
+  define. It is not a `StandardError`, so it is not sent to the model: it
+  stops the question, because the bug is in your code.
+- **An unknown tool name** (one the model made up) also becomes an error
+  result: `Error: unknown tool <name>`.
+
+In Rails, [the generator](#the-tool-generator) writes the skeleton for you.
+
+## Asking questions
+
+### One question
+
+```ruby
+result = TinyAgent.agent.ask("How much did I spend on rent?")
+```
+
+`ask` returns a `TinyAgent::Result` with two fields, `status` and `text`:
+
+| `status` | Meaning | `text` |
+|---|---|---|
+| `:ok` | The model answered. | The answer. |
+| `:truncated` | The answer hit `max_tokens`. No tools ran. | The partial answer. |
+| `:refused` | The model declined to answer. | `""` |
+| `:turn_limit` | The model still wanted tools after `max_calls` calls. | `""` |
+| `:unexpected_stop` | The model stopped for a reason the gem does not know. | `""` |
+
+`TinyAgent.agent` builds an `Agent` with the configured adapter and the
+current tools. The agent keeps no state of a question, so it can answer
+any number of them, even at the same time. It is rebuilt on each call only
+so that, in development, a reloaded tool is picked up.
+
+To see what happened inside a question, build its `Run` yourself:
+
+```ruby
+run = TinyAgent.agent.run("How much did I spend on rent?")
+run.call     # => the Result
+run.messages # => the question, each tool turn, and the answer
+run.turns    # => how many times the model was called
+```
+
+### A conversation
+
+`ask` starts from nothing each time. For a chat, where a question builds on
+the previous ones, start a conversation:
+
+```ruby
+chat = TinyAgent.conversation
+chat.ask("How much did I spend on rent?").text # => "900.00"
+chat.ask("And on groceries?").text             # => "132.40"
+chat.messages # => the questions, tool turns and answers so far
+```
+
+Each `ask` sends the whole history so far. A question that does not end
+`:ok` is left out of it: the next question goes on from the last good
+answer. The conversation lives in memory; keeping one across HTTP requests
+is up to the app (see [Exercises](#exercises)).
+
+How the pieces compare to a chat app:
+
+| In a chat app | In tiny_agent |
+|---|---|
+| The app and its connection, set up once | The adapter built by `TinyAgent.configure` |
+| A session | `TinyAgent.conversation` (an `Agent::Conversation`) |
+| One message and its answer | `conversation.ask`, which runs one `Agent::Run` |
+| The model calling tools until it answers | The loop in `Run#call` |
+
+## Rails
+
+Add both gems:
+
+```ruby
+gem "tiny_agent"
+gem "anthropic"
+```
+
+Create `config/tiny_agent.yml`:
+
+```yaml
+shared:
+  provider: anthropic
+  api_key: <%= ENV["ANTHROPIC_API_KEY"] %>
+  model: claude-sonnet-5-5
+  max_tokens: 16000
+  max_calls: 6
+
+test:
+  api_key: not-used-in-tests
+```
+
+The keys are those of [`configure`](#configuration), with the same defaults,
+so only `provider` and `model` are required. Rails' `config_for` merges
+`shared` into the current environment's section. Notes:
+
+- **Test environment.** The app stops at boot without a key, so give tests
+  a placeholder one. Tests should fake the adapter, never reach the API.
+- **Credentials.** To read the key from Rails credentials:
+  `api_key: <%= Rails.application.credentials.dig(:anthropic, :api_key) %>`.
+- **No file, no setup.** Without `config/tiny_agent.yml` the gem does
+  nothing at boot, and the app calls `TinyAgent.configure` itself.
+
+Put tools in `app/models/tools/`, one class per file, in the `Tools` module:
+`app/models/tools/get_balance.rb` defines `Tools::GetBalance`.
+
+What the gem's Railtie does, in `config.to_prepare` (at boot, and again
+after each code reload in development):
+
+1. Returns if `config/tiny_agent.yml` does not exist.
+2. Calls `TinyAgent.configure(**Rails.application.config_for(:tiny_agent))`.
+3. Eager loads the `Tools` namespace. Zeitwerk loads a class only when it is
+   first used, and the toolbox can only find classes that are loaded.
+
+Then, anywhere in the app:
+
+```ruby
+class QuestionsController < ApplicationController
+  def create
+    result = TinyAgent.agent.ask(params.require(:question))
+    render json: {status: result.status, text: result.text}
+  end
+end
+```
+
+## The tool generator
+
+```
+bin/rails generate tiny_agent:tool NAME [--description=TEXT] [--params=PARAM ...]
+```
+
+It writes two files:
+
+| File | Contents |
+|---|---|
+| `app/models/tools/NAME.rb` | `Tools::Name < TinyAgent::Tool` with `name`, `description`, `input_schema` and a `call` to write. |
+| `test/models/tools/NAME_test.rb` | A test that the tool is offered under its name, and a skipped test for `call`. |
+
+### Options
+
+| Option | Format | When left out |
+|---|---|---|
+| `NAME` | snake_case or CamelCase: `get_balance`, `GetBalance` | Required. |
+| `--description` | Text | Asked in the terminal. |
+| `--params` | One or more `name:type[:required][:description]` | Asked in the terminal, one parameter at a time. |
+
+Each parameter in `--params`:
+
+- **`name`**: snake_case, like `category_id`.
+- **`type`**: one of `string`, `integer`, `number`, `boolean`.
+- **`required`**: the word `required`, or empty for an optional parameter.
+- **`description`**: optional; everything after the third colon, so it may
+  contain colons. Without it, the schema has no `description` for that
+  parameter.
+
+| Spec | Gives |
+|---|---|
+| `month:string` | optional, no description |
+| `category_id:integer:required` | required, no description |
+| `category_id:integer:required:Id from find_category` | required, with a description |
+| `note:string::Free text, like: rent` | optional, with a description |
+
+A wrong name, type or third part stops the generator before it writes
+anything, with a message that says what to fix.
+
+### Interactive mode
+
+Run in a terminal, the generator asks for whatever was not given as an
+option:
+
+```
+$ bin/rails generate tiny_agent:tool get_category_total
+Description (what the model reads): Total spent in one category.
+Add a parameter? (y/n) y
+  Name: category_id
+  Type: [string, integer, number, boolean] integer
+  Description (optional): Id from find_category
+  Required? (y/n) y
+Add a parameter? (y/n) n
+      create  app/models/tools/get_category_total.rb
+      create  test/models/tools/get_category_total_test.rb
+```
+
+Without a terminal (a script, CI) it asks nothing: the description becomes
+`TODO: describe what NAME does.` and the tool has no parameters unless
+`--params` gives them. An empty answer to the description gives the same
+placeholder.
+
+### What it writes
+
+```
+bin/rails generate tiny_agent:tool get_category_total \
+  --description "Total spent in one category." \
+  --params "category_id:integer:required:Id from find_category" month:string
+```
+
+```ruby
+# app/models/tools/get_category_total.rb
+module Tools
+  class GetCategoryTotal < TinyAgent::Tool
+    def name
+      "get_category_total"
+    end
+
+    def description
+      "Total spent in one category."
+    end
+
+    def input_schema
+      {type: "object", properties: {category_id: {type: "integer", description: "Id from find_category"}, month: {type: "string"}}, required: ["category_id"]}
+    end
+
+    # input is a hash with symbol keys: :category_id, :month.
+    # The return value goes back to the model as text. Until this method is
+    # written, calling the tool gives the model an error result.
+    def call(input)
+      raise "get_category_total is not implemented yet"
+    end
+  end
+end
+```
+
+```ruby
+# test/models/tools/get_category_total_test.rb
+require "test_helper"
+
+class Tools::GetCategoryTotalTest < ActiveSupport::TestCase
+  test "is offered to the model as get_category_total" do
+    assert_equal "get_category_total", Tools::GetCategoryTotal.new.definition[:name]
+  end
+
+  test "call" do
+    skip "write Tools::GetCategoryTotal#call, then test what it returns"
+  end
+end
+```
+
+The generated `call` raises a plain error rather than `NotImplementedError`,
+so a model that calls the tool before you write it gets an error result
+instead of stopping the question.
+
+The usual Rails generator options work too: `--pretend` shows what would be
+written, `--force` overwrites, `--skip` keeps existing files, and
+`bin/rails destroy tiny_agent:tool NAME` removes both files.
+
+## A Rails app in one file
+
+[`examples/rails_app.rb`](examples/rails_app.rb) is the smallest Rails app
+that uses the gem, in under 50 lines: one tool, one route, one controller
+action and the configuration with its defaults. It installs its own gems
+with `bundler/inline`, so it needs no Gemfile.
+
+```
+export ANTHROPIC_API_KEY=...
+ruby examples/rails_app.rb
+curl localhost:3000/ask -d "question=What is my balance?"
+# => {"status":"ok","text":"Your balance is 1,032.40."}
+```
+
+It calls the real API, so each question costs tokens. Without the key it
+stops at boot with `MissingApiKey`. With no `config/` folder the Railtie
+does nothing, so the file calls `TinyAgent.configure` itself, after
+`App.initialize!`.
+
+Requiring the file from another script loads the app without starting the
+server. That is how to try it with a fake adapter, without the API:
+
+```ruby
+require_relative "examples/rails_app" # needs a key, even a dummy one
+TinyAgent.configure(llm: my_fake_llm)
+Rack::MockRequest.new(App).post("/ask", params: {question: "Balance?"}, "HTTP_HOST" => "localhost")
+```
+
+`HTTP_HOST` is needed because Rails, in development, answers only requests
+for `localhost`; a mock request is for `example.org` by default.
+
+## API reference
+
+### `TinyAgent`
+
+| Method | Returns |
+|---|---|
+| `configure(provider:, max_calls: 6, **provider_options)` or `configure(llm:, max_calls: 6)` | Sets up the gem. See [Configuration](#configuration). |
+| `agent` | A new `Agent` with the configured adapter and the current tools. |
+| `conversation` | A new `Agent::Conversation` on `agent`. |
+| `tools_module` | The `Tools` module, or `nil` when the app has none. |
+| `TOOLS_MODULE` | `:Tools`, the name of that module. |
+
+### `TinyAgent::Agent`
+
+| Method | Returns |
+|---|---|
+| `new(llm:, toolbox: Toolbox.new([]), max_calls: 6)` | An agent. `llm` is any object with `chat(messages:, tools:)` returning a `Response`. |
+| `ask(question)` | A `Result`. Same as `run(question).call`. |
+| `run(question, history: [])` | An `Agent::Run`, not started. `history` is earlier messages to send before the question. |
+
+### `TinyAgent::Agent::Conversation`
+
+| Method | Returns |
+|---|---|
+| `new(agent)` | An empty conversation. |
+| `ask(question)` | A `Result`. Adds the question and its answer to `messages` when the status is `:ok`. |
+| `messages` | The history: an array of message hashes. |
+
+### `TinyAgent::Agent::Run`
+
+| Method | Returns |
+|---|---|
+| `call` | A `Result`. Runs the loop once; call it once. |
+| `messages` | The history of this question, in the gem's message format (below). |
+| `turns` | How many times the model was called. |
+
+### Messages
+
+Every message in a history is one of three hashes:
+
+```ruby
+{role: :user, text: "How much did I spend on rent?"}
+{role: :assistant, text: "", tool_calls: [ToolCall, ...]}   # tool_calls is [] for a plain answer
+{role: :tool, results: [ToolResult, ...]}
+```
+
+### Value types
+
+| Type | Fields |
+|---|---|
+| `Result` | `status`, `text` (see [the status table](#one-question)). |
+| `Response` | `stop` (`:done`, `:tool_use`, `:truncated`, `:refused` or `:other`), `text` (default `""`), `tool_calls` (default `[]`). What an adapter returns for one model call. |
+| `ToolCall` | `id`, `name`, `input`. One tool the model asked to run. |
+| `ToolResult` | `tool_call_id`, `content`, `error` (default `false`). The answer to one `ToolCall`. |
+
+### Tools
+
+| Class | Methods |
+|---|---|
+| `Tool` | `name`, `description`, `input_schema`, `call(input)` to define; `definition` (the hash sent to the model) and `result_for(tool_call)` (a `ToolResult`, never raises a `StandardError`). |
+| `MissingTool` | A `Tool` for a name the model made up; its `call` raises `unknown tool <name>`. |
+| `Toolbox` | `Toolbox.from_namespace(Tools)`, `new(tools)`, `definitions`, `find(name)` (a `MissingTool` when not found). |
+
+### Providers
+
+| Name | What it is |
+|---|---|
+| `Providers.build(name, **options)` | Builds the adapter for `name`. |
+| `Providers::Anthropic.new(model:, max_tokens: 16_000, api_key: nil, client: nil)` | The Anthropic adapter. `client` is for tests: anything with `messages.create`; with it, no key is needed. |
+| `UnknownProvider`, `MissingDependency`, `MissingApiKey` | The errors in [Errors at boot](#errors-at-boot). |
+
+## How it works
+
+### Reading order
 
 Read the files in this order; each builds on the previous ones.
 
@@ -31,21 +502,23 @@ Read the files in this order; each builds on the previous ones.
 | `lib/tiny_agent/toolbox.rb` | Finding a tool by name, and discovering every tool in a module by reflection. |
 | `lib/tiny_agent/agent/run.rb` | **The loop.** One run per question: call the model, run tools, record history, repeat. |
 | `lib/tiny_agent/result.rb` | Why the loop stopped, as a status the caller can act on. |
-| `lib/tiny_agent/agent.rb` | The configuration: adapter, tools, limits. Starts a run per question. |
+| `lib/tiny_agent/agent.rb` | The configuration: adapter, tools, limits. Builds a run per question. |
 | `lib/tiny_agent/agent/conversation.rb` | A chat session: several questions that share one history. |
 | `lib/tiny_agent/providers/anthropic.rb` | An adapter: translates the gem's messages to the Anthropic Messages API and back. |
 | `lib/tiny_agent/providers.rb` | A factory that picks an adapter by name, and loads its SDK only when used. |
 | `lib/tiny_agent/configuration.rb`, `railtie.rb` | Wiring for apps, including Rails. |
+| `lib/generators/tiny_agent/tool/` | The Rails generator and its templates. |
 
-## How the loop works
+### The loop
 
 ```
 ask(question)
-  └─ Run.new(question)                      history = [user question]
+  └─ Run.new(question, history)             messages = history + [user question]
        ├─ llm.chat(messages, tools) ──────▶ Response
        │
        ├─ response.stop == :tool_use ?
-       │     no  ─▶ Result.from(response)   :ok, :truncated, :refused, :unexpected_stop
+       │     no  ─▶ record the answer if :done
+       │            Result.from(response)   :ok, :truncated, :refused, :unexpected_stop
        │     yes ─▶ calls >= max_calls ?
        │              yes ─▶ Result :turn_limit
        │              no  ─▶ run each ToolCall ─▶ ToolResult
@@ -53,7 +526,7 @@ ask(question)
        │                     └─ back to llm.chat
 ```
 
-The loop itself is a dozen lines in `Agent::Run#call`:
+The loop itself is a few lines in `Agent::Run#call`:
 
 ```ruby
 def call
@@ -63,6 +536,7 @@ def call
     add_tool_turn(response, run_tools(response))
     response = send_message
   end
+  add_answer(response) if response.stop == :done
   Result.from(response)
 end
 ```
@@ -78,17 +552,21 @@ end
 | The model refused | `Result.from` | `:refused`. |
 | The model keeps asking for tools | `Agent::Run` | `:turn_limit` after `max_calls` calls (6 by default). |
 
-## Design decisions worth discussing
+### Design decisions worth discussing
 
 These are the questions this code was shaped by. Each one has a commit in
 the history that shows the change.
 
 - **One responsibility per class.** `Agent` is configuration, `Run` is one
-  execution, `Toolbox` finds tools, `Tool` runs itself and reports its own
-  failure, `Result` interprets why the model stopped.
+  execution, `Conversation` carries history, `Toolbox` finds tools, `Tool`
+  runs itself and reports its own failure, `Result` interprets why the
+  model stopped.
 - **Its own message format.** The loop never sees `stop_reason` or
   `tool_use` blocks. An adapter translates both ways, so a second provider
   is a new adapter and nothing else.
+- **`Result` is not `Response`.** A `Response` is one model call, for the
+  loop; a `Result` is the whole question, for the app. The app never sees
+  `:tool_use`, and `:turn_limit` comes from the loop, not the model.
 - **Optional provider dependency.** The gemspec depends on nothing. The
   Anthropic adapter calls `require "anthropic"` only when it is built, and
   says which gem to add if it is missing. Rails' ActiveStorage does the same
@@ -98,12 +576,9 @@ the history that shows the change.
   a module, so adding a tool is adding a file. The trade-off: every class in
   that module reaches the model, and each must be built with no arguments.
 - **Convention over configuration.** The tools live in a top-level `Tools`
-  module, so there is nothing to configure: `TinyAgent.agent` looks for it
-  on every question. Without one, the agent offers no tools.
-- **Fail at boot, not on the first question.** The API key is passed
-  explicitly or read from `ANTHROPIC_API_KEY`. Without one, building the
-  adapter raises `TinyAgent::Providers::MissingApiKey`, and that happens in
-  `TinyAgent.configure`, when the app starts.
+  module, so there is nothing to configure.
+- **Fail at boot, not on the first question.** A missing key, gem or
+  setting raises in `TinyAgent.configure`, when the app starts.
 - **A new `Run` per question, a stateless `Agent`.** State of one question
   (history, call count) lives in the run. The agent only holds the
   configuration and builds runs with it, so it can serve many questions,
@@ -115,193 +590,21 @@ the history that shows the change.
 - **Testable without the network.** `FakeLLM` is a scripted adapter; every
   test of the loop runs against it.
 
-## Using it
-
-### Plain Ruby
-
-```ruby
-require "tiny_agent"
-
-module Tools
-  class GetBalance < TinyAgent::Tool
-    def name = "get_balance"
-    def description = "Total of the user's expenses."
-    def input_schema = {type: "object", properties: {}}
-    def call(_input) = 1032.40
-  end
-end
-
-# The app brings the provider gem: add gem "anthropic" to your Gemfile.
-TinyAgent.configure(
-  provider: "anthropic",
-  api_key: ENV["ANTHROPIC_API_KEY"],
-  model: "claude-sonnet-5-5",
-  max_tokens: 16_000,
-  max_calls: 6
-)
-
-result = TinyAgent.agent.ask("How much have I spent?")
-result.status # => :ok
-result.text   # => "You have spent 1032.40 in total."
-```
-
-Every `TinyAgent::Tool` subclass in the top-level `Tools` module is
-offered to the model, sorted by class name. `TinyAgent.agent` returns a new
-agent each time, sharing the adapter built by `configure`; it is built
-again so that, in development, a reloaded tool is picked up.
-
-The agent keeps no state of a question. To see what happened in one, build
-the `Run` yourself and read it after calling it:
-
-```ruby
-run = TinyAgent.agent.run("How much have I spent?")
-run.call     # => the Result
-run.messages # => the question, tool turns and answer
-run.turns    # => the number of model calls
-```
-
-#### Conversations
-
-`agent.ask` starts from nothing, so each question is on its own. For a chat,
-where a question builds on the previous ones, start a conversation:
-
-```ruby
-chat = TinyAgent.conversation
-chat.ask("How much did I spend on rent?").text # => "900.00"
-chat.ask("And on groceries?").text             # => "132.40"
-chat.messages # the questions, tool turns and answers so far
-```
-
-How the pieces compare to a chat app:
-
-| In a chat app | In tiny_agent |
-|---|---|
-| The app and its connection, set up once | The adapter built by `TinyAgent.configure` |
-| A session | `TinyAgent.conversation` (an `Agent::Conversation`) |
-| One message and its answer | `conversation.ask`, which runs one `Agent::Run` |
-| The model calling tools until it answers | The loop in `Run#call` |
-
-A question that does not end `:ok` (truncated, refused, turn limit) is left
-out of the history: the next question goes on from the last good answer.
-
-#### The API key
-
-`api_key:` is optional; without it the adapter reads `ANTHROPIC_API_KEY`.
-If neither has a value (an empty string counts as none), `configure` raises:
-
-```
-TinyAgent::Providers::MissingApiKey: ANTHROPIC_API_KEY is not set: export it
-or pass api_key: to the anthropic provider
-```
-
-Passing `api_key: ENV["ANTHROPIC_API_KEY"]` anyway makes it visible in the
-code where the key comes from.
-
-### Rails
-
-Add both gems:
-
-```ruby
-gem "tiny_agent"
-gem "anthropic"
-```
-
-Create `config/tiny_agent.yml`. A Railtie reads it at boot, so no
-initializer is needed:
-
-```yaml
-shared:
-  provider: anthropic
-  api_key: <%= ENV["ANTHROPIC_API_KEY"] %>
-  model: claude-sonnet-5-5
-  max_tokens: 16000
-  max_calls: 6
-
-test:
-  api_key: not-used-in-tests
-```
-
-Every key is passed to `TinyAgent.configure`, so the file holds only
-settings: `provider`, `api_key`, `model`, `max_tokens`, `max_calls`. Rails'
-`config_for` merges `shared` into the current environment. The test
-environment gets a dummy key, because the app stops at boot without one and
-tests should never reach the real API. To read the key from credentials
-instead, use `<%= Rails.application.credentials.dig(:anthropic, :api_key) %>`.
-
-What the Railtie does, in `config.to_prepare` (at boot, and again after
-each code reload in development):
-
-1. Returns if `config/tiny_agent.yml` does not exist.
-2. Calls `TinyAgent.configure(**Rails.application.config_for(:tiny_agent))`.
-3. Eager loads the `Tools` namespace. Zeitwerk loads classes only when they
-   are first used, and reflection can only find classes that are loaded.
-
-Then, anywhere in the app:
-
-```ruby
-result = TinyAgent.agent.ask(params.require(:question))
-render json: {status: result.status, text: result.text}
-```
-
-#### Generating a tool
-
-The tools belong to the app: each is a file in `app/models/tools/`, in the
-`Tools` module. Generate one; anything not given as an option is asked in
-the terminal:
-
-```
-bin/rails generate tiny_agent:tool get_category_total \
-  --description "Total spent in one category." \
-  --params "category_id:integer:required:Id from find_category" month:string
-```
-
-Each parameter is `name:type[:required][:description]`, with type one of
-`string`, `integer`, `number` or `boolean`. A description may contain
-colons; it is everything after the third one. Asked interactively, the
-generator prompts for the tool's description, then for each parameter its
-name, type, an optional description and whether it is required.
-
-This writes `app/models/tools/get_category_total.rb` and its test. The
-generated `call` raises a plain error until you write it, so a model that
-calls it early gets an error result instead of crashing the question.
-
-### A whole Rails app in one file
-
-[`examples/rails_app.rb`](examples/rails_app.rb) is a complete Rails app in
-about 100 lines: a `Tools` module with two tools, an `App` with one route,
-a controller that calls `TinyAgent.agent.ask`, and the configuration. It
-installs its own gems with `bundler/inline`.
-
-```
-export ANTHROPIC_API_KEY=...
-ruby examples/rails_app.rb
-curl -X POST localhost:3000/ask -d "question=How much did I spend on rent?"
-# => {"status":"ok","text":"..."}
-```
-
-It calls the real API, so it costs tokens. With no `config/` folder the
-Railtie does nothing, and the file calls `TinyAgent.configure` itself, after
-`App.initialize!`; that call stops the app if the key is missing. Requiring
-the file from another script loads the app without starting the server,
-which is how to test it with a fake adapter:
-
-```ruby
-require_relative "examples/rails_app" # still needs a key, even a dummy one
-TinyAgent.configure(llm: my_fake_llm)
-Rack::MockRequest.new(App).post("/ask", params: {question: "Rent?"})
-```
-
 ## Running the tests
 
 ```
 bundle install
-bundle exec rake test
+bundle exec rake test        # both suites
+bundle exec rake test:lib    # the gem
+bundle exec rake test:rails  # the generator and the Railtie
+bundle exec standardrb .     # style
 ```
 
-`rake test` runs two suites in separate processes: `test:lib` for the gem,
-and `test:rails` for the generator and the Railtie. They are kept apart
-because loading Rails adds methods to core classes, which could hide a bug
-in the gem. No test calls a real API.
+The two suites run in separate processes because loading Rails adds methods
+to core classes, which could hide a bug in the gem. No test calls a real
+API: the loop is tested against `FakeLLM` (`test/fake_llm.rb`), and the
+Anthropic adapter against `FakeClient` (`test/fake_client.rb`), which stands
+in for the SDK's client. `bin/console` opens IRB with the gem loaded.
 
 ## Exercises
 
