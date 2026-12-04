@@ -58,12 +58,8 @@ Storytelling.tell TinyAgent::Agent::Run do
     result.error ? "#{ran}. It failed: #{cut(result.content)}" : "#{ran}: #{cut(result.content)}"
   end
 
-  # The sentences are in storytelling.en.yml, under outcome:; these are
-  # the values their %{...} parts can use.
-  texts "storytelling.en.yml"
-  outcome by: :status, with: -> {
-    {answer: quote(last_text), model_calls: plural(calls(:send_message).size, "model call"), error: chronicle.error}
-  }
+  # The sentences are in storytelling.en.yml, under outcome:.
+  outcome by: :status
 
   total :input_tokens, from: :send_message, by: ->(response) { response.usage.input_tokens }
   total :output_tokens, from: :send_message, by: ->(response) { response.usage.output_tokens }
@@ -127,8 +123,6 @@ Storytelling.tell TinyAgent::Agent::Run do
     end
 
     def tokens(usage) = usage.input_tokens + usage.output_tokens
-
-    def last_text = calls(:send_message).last&.value&.text.to_s
   end
 end
 

@@ -1,10 +1,11 @@
-# The texts of tiny_agent's stories, read by lib/tiny_agent/storytelling.rb.
-# %{name} parts are filled by the script; each key is a Result status.
+# The texts of tiny_agent's stories, read by storytelling.rb, the script
+# with the same name. Each key under outcome: is a Result status. %{text}
+# is the Result's text, %{error} the error, %{took} the time.
 outcome:
-  ok: "Answer: %{answer}"
-  truncated: "Cut off at the token limit. Partial answer: %{answer}"
+  ok: 'Answer: "%{text}"'
+  truncated: 'Cut off at the token limit. Partial answer: "%{text}"'
   refused: "The model refused to answer."
-  turn_limit: "Stopped after %{model_calls}: the model still wanted tools."
+  turn_limit: "Stopped at the call limit: the model still wanted tools."
   unexpected_stop: "Stopped: the model stopped for a reason the gem does not know."
   error: "Failed: %{error}"
   running: "Still running."

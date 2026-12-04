@@ -782,15 +782,17 @@ Storytelling.tell TinyAgent::Agent::Run do
     result.error ? "#{ran}. It failed: #{cut(result.content)}" : "#{ran}: #{cut(result.content)}"
   end
 
-  outcome by: :status,
-    refused: "The model refused to answer.",
-    error: ->(message) { "Failed: #{message}" }
-    # ...
+  outcome by: :status   # its sentences are in storytelling.en.yml
 
   total :input_tokens, from: :send_message, by: ->(response) { response.usage.input_tokens }
   record_to { TinyAgent::Telling.recorders }
 end
 ```
+
+The sentences for each way a question ends live in
+`lib/tiny_agent/storytelling.en.yml`, found by its name next to the
+script, like a Rails locale: `ok: 'Answer: "%{text}"'`, filled with the
+`Result`'s members, `%{error}` and `%{took}`.
 
 `tell` checks that `call`, `send_message` and `run_tool` exist, then
 wraps them from outside (a prepended module, `Run::Narrated`). Calling

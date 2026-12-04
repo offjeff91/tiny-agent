@@ -16,7 +16,7 @@ class StoryTest < Minitest::Test
     trace.steps << model_call(TinyAgent::Response.new(stop: :tool_use, tool_calls: [rent_call], usage: usage(800, 40)), duration: 1.5)
     trace.steps << tool_run(rent_call, TinyAgent::ToolResult.new(tool_call_id: "toolu_1", content: "900.0"), duration: 0.01)
     trace.steps << model_call(TinyAgent::Response.new(stop: :done, text: "You spent 900.00 on rent.", usage: usage(200, 60)), duration: 2.0)
-    trace.finish(:ok, at: Time.utc(2026, 12, 4, 10, 0, 3.5))
+    trace.finished(TinyAgent::Result.new(status: :ok, text: "You spent 900.00 on rent."), at: Time.utc(2026, 12, 4, 10, 0, 3.5))
 
     assert_equal <<~STORY.chomp, trace.story
       Question: "How much did I spend on rent?"
@@ -49,13 +49,18 @@ class StoryTest < Minitest::Test
     {
       truncated: %(Cut off at the token limit. Partial answer: "Part"),
       refused: "The model refused to answer.",
-      turn_limit: "Stopped after 1 model call: the model still wanted tools.",
+      turn_limit: "Stopped at the call limit: the model still wanted tools.",
       unexpected_stop: "Stopped: the model stopped for a reason the gem does not know.",
       error: "Failed: IOError: connection reset"
     }.each do |status, outcome|
       trace = trace()
       trace.steps << model_call(TinyAgent::Response.new(stop: :truncated, text: "Part"), duration: 1.0)
-      trace.finish(status, at: Time.utc(2026, 12, 4, 10, 0, 1), error: ("IOError: connection reset" if status == :error))
+      at = Time.utc(2026, 12, 4, 10, 0, 1)
+      if status == :error
+        trace.failed(IOError.new("connection reset"), at:)
+      else
+        trace.finished(TinyAgent::Result.new(status:, text: "Part"), at:)
+      end
 
       assert_equal outcome, trace.story.lines[1].chomp, "status #{status}"
     end
@@ -68,7 +73,7 @@ class StoryTest < Minitest::Test
   def test_cuts_long_texts
     trace = trace()
     trace.steps << model_call(TinyAgent::Response.new(stop: :done, text: "a" * 500), duration: 1.0)
-    trace.finish(:ok, at: Time.utc(2026, 12, 4, 10, 0, 1))
+    trace.finished(TinyAgent::Result.new(status: :ok, text: "a" * 500), at: Time.utc(2026, 12, 4, 10, 0, 1))
 
     assert_equal %(Answer: "#{"a" * 200}..."), trace.story.lines[1].chomp
   end
