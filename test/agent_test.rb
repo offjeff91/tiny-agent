@@ -84,12 +84,10 @@ class AgentTest < Minitest::Test
 
   def test_stops_at_six_calls_with_turn_limit
     responses = Array.new(7) { |i| FakeLLM.tool_use(FakeLLM.call("toolu_#{i}", "echo")) }
-    agent = agent_with(*responses)
-    result = agent.ask("Loop forever")
+    result = agent_with(*responses).ask("Loop forever")
 
     assert_equal :turn_limit, result.status
     assert_equal 6, @llm.requests.size
-    assert_equal 6, agent.turns
   end
 
   def test_max_calls_sets_the_limit
@@ -128,13 +126,29 @@ class AgentTest < Minitest::Test
     assert_empty @llm.requests.first[:tools]
   end
 
-  def test_messages_and_turns_are_readable_after_ask
-    agent = agent_with(FakeLLM.text("Hello"))
-    assert_nil agent.messages
+  def test_run_builds_a_run_that_has_not_started
+    run = agent_with(FakeLLM.text("Hello")).run("Hi")
 
-    agent.ask("Hi")
+    assert_instance_of TinyAgent::Agent::Run, run
+    assert_equal 0, run.turns
+    assert_empty @llm.requests
+  end
 
-    assert_equal [{role: :user, text: "Hi"}, {role: :assistant, text: "Hello", tool_calls: []}], agent.messages
-    assert_equal 1, agent.turns
+  def test_run_starts_after_the_history
+    history = [{role: :user, text: "Before"}, {role: :assistant, text: "Answer", tool_calls: []}]
+    run = agent_with(FakeLLM.text("Hello")).run("Hi", history:)
+
+    run.call
+
+    assert_equal history + [{role: :user, text: "Hi"}], @llm.requests.first[:messages]
+  end
+
+  def test_one_agent_answers_questions_independently
+    agent = agent_with(FakeLLM.text("One"), FakeLLM.text("Two"))
+
+    agent.ask("First")
+    agent.ask("Second")
+
+    assert_equal [{role: :user, text: "Second"}], @llm.requests[1][:messages]
   end
 end

@@ -1,6 +1,9 @@
 module TinyAgent
-  # What you configure: the model adapter, tools and limits. Each ask starts
-  # a Run, which does the talking to the model for that one question.
+  # What you configure: the model adapter, tools and limits. It holds no
+  # state of any question, so one agent can serve the whole app: run builds
+  # a Run with this configuration, and ask is the shortcut for a question
+  # on its own. For questions that share a history, use a Conversation.
+  #
   # llm is any adapter with chat(messages:, tools:) returning a Response,
   # usually built with Providers.build from the app's configuration. The
   # tools come from the app too; without a toolbox the agent has none.
@@ -12,24 +15,18 @@ module TinyAgent
       @max_calls = max_calls
     end
 
-    # history is the messages of earlier questions; a Conversation passes it.
-    def ask(question, history: [])
-      @last_run = Run.new(question, llm:, toolbox:, max_calls:, history:)
-      last_run.call
+    # A Run for one question, not started yet. Call it, then read its
+    # messages and turns to see what happened.
+    def run(question, history: [])
+      Run.new(question, llm:, toolbox:, max_calls:, history:)
     end
 
-    # Messages of the last ask, for inspection in the console; nil before the first ask.
-    def messages
-      last_run&.messages
-    end
-
-    # Model calls of the last ask, for inspection in the console; nil before the first ask.
-    def turns
-      last_run&.turns
+    def ask(question)
+      run(question).call
     end
 
     private
 
-    attr_reader :llm, :toolbox, :max_calls, :last_run
+    attr_reader :llm, :toolbox, :max_calls
   end
 end

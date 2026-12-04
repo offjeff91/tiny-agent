@@ -4,10 +4,11 @@ module TinyAgent
     # sees the earlier questions and answers. "And on groceries?" only makes
     # sense after "How much did I spend on rent?".
     #
-    # Each question is still one Run; the conversation only hands it the
-    # history and keeps what it returns. Only questions that end :ok enter
-    # the history: a truncated, refused or cut-off question is dropped, so
-    # the history never ends with tool calls that have no results.
+    # Each question is still one Run: the conversation builds it with the
+    # history so far and keeps the run's messages afterwards. Only questions
+    # that end :ok enter the history: a truncated, refused or cut-off
+    # question is dropped, so the history never ends with tool calls that
+    # have no results.
     class Conversation
       attr_reader :messages
 
@@ -17,8 +18,9 @@ module TinyAgent
       end
 
       def ask(question)
-        result = agent.ask(question, history: messages)
-        @messages = agent.messages if result.status == :ok
+        run = agent.run(question, history: messages)
+        result = run.call
+        @messages = run.messages if result.status == :ok
         result
       end
 

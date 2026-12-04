@@ -104,8 +104,10 @@ the history that shows the change.
   explicitly or read from `ANTHROPIC_API_KEY`. Without one, building the
   adapter raises `TinyAgent::Providers::MissingApiKey`, and that happens in
   `TinyAgent.configure`, when the app starts.
-- **A new `Run` per question.** State of one question (history, call count)
-  lives in the run, not in the agent, so one agent can serve many questions.
+- **A new `Run` per question, a stateless `Agent`.** State of one question
+  (history, call count) lives in the run. The agent only holds the
+  configuration and builds runs with it, so it can serve many questions,
+  even at the same time.
 - **A conversation only carries history.** `Agent::Conversation` hands each
   `Run` the earlier messages and keeps the new ones. It keeps them only when
   the question ends `:ok`, so the history never ends with tool calls that
@@ -145,8 +147,18 @@ result.text   # => "You have spent 1032.40 in total."
 
 Every `TinyAgent::Tool` subclass in the top-level `Tools` module is
 offered to the model, sorted by class name. `TinyAgent.agent` returns a new
-agent each time, sharing the adapter built by `configure`. Inspect the last
-question with `agent.messages` and `agent.turns`.
+agent each time, sharing the adapter built by `configure`; it is built
+again so that, in development, a reloaded tool is picked up.
+
+The agent keeps no state of a question. To see what happened in one, build
+the `Run` yourself and read it after calling it:
+
+```ruby
+run = TinyAgent.agent.run("How much have I spent?")
+run.call     # => the Result
+run.messages # => the question, tool turns and answer
+run.turns    # => the number of model calls
+```
 
 #### Conversations
 
