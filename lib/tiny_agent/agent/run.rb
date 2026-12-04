@@ -11,10 +11,10 @@ module TinyAgent
       # The messages sent so far and the number of model calls, for inspection.
       attr_reader :messages, :turns
 
-      def initialize(question, llm:, toolbox:, max_turns:)
+      def initialize(question, llm:, toolbox:, max_calls:)
         @llm = llm
         @toolbox = toolbox
-        @max_turns = max_turns
+        @max_calls = max_calls
         @messages = [{role: :user, text: question}]
         @turns = 0
       end
@@ -22,7 +22,7 @@ module TinyAgent
       def call
         response = send_message
         while expecting_tool?(response)
-          return Result.new(status: :turn_limit, text: "") if turns >= max_turns
+          return Result.new(status: :turn_limit, text: "") if turns >= max_calls
           add_tool_turn(response, run_tools(response))
           response = send_message
         end
@@ -31,7 +31,7 @@ module TinyAgent
 
       private
 
-      attr_reader :llm, :toolbox, :max_turns
+      attr_reader :llm, :toolbox, :max_calls
 
       def send_message
         @turns += 1

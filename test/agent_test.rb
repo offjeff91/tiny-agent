@@ -92,6 +92,15 @@ class AgentTest < Minitest::Test
     assert_equal 6, agent.turns
   end
 
+  def test_max_calls_sets_the_limit
+    responses = Array.new(3) { |i| FakeLLM.tool_use(FakeLLM.call("toolu_#{i}", "echo")) }
+    @llm = FakeLLM.new(*responses)
+    result = TinyAgent::Agent.new(llm: @llm, toolbox: @toolbox, max_calls: 2).ask("Loop")
+
+    assert_equal :turn_limit, result.status
+    assert_equal 2, @llm.requests.size
+  end
+
   def test_tool_that_raises_becomes_an_error_result
     result = agent_with(
       FakeLLM.tool_use(FakeLLM.call("toolu_1", "boom")),

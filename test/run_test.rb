@@ -7,7 +7,7 @@ class RunTest < Minitest::Test
   def run_with(*responses)
     @llm = FakeLLM.new(*responses)
     toolbox = TinyAgent::Toolbox.new([TestTools::Echo.new])
-    TinyAgent::Agent::Run.new("Hi", llm: @llm, toolbox:, max_turns: 6)
+    TinyAgent::Agent::Run.new("Hi", llm: @llm, toolbox:, max_calls: 6)
   end
 
   def test_starts_with_the_question_as_a_user_message

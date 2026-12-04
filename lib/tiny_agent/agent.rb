@@ -5,14 +5,15 @@ module TinyAgent
   # usually built with Providers.build from the app's configuration. The
   # tools come from the app too; without a toolbox the agent has none.
   class Agent
-    def initialize(llm:, toolbox: Toolbox.new([]))
+    # max_calls is a safety net only: a normal question ends with stop :done.
+    def initialize(llm:, toolbox: Toolbox.new([]), max_calls: 6)
       @llm = llm
-      @max_turns = 6 # safety net only: a normal question ends with stop :done
       @toolbox = toolbox
+      @max_calls = max_calls
     end
 
     def ask(question)
-      @last_run = Run.new(question, llm:, toolbox:, max_turns:)
+      @last_run = Run.new(question, llm:, toolbox:, max_calls:)
       last_run.call
     end
 
@@ -28,6 +29,6 @@ module TinyAgent
 
     private
 
-    attr_reader :llm, :max_turns, :toolbox, :last_run
+    attr_reader :llm, :toolbox, :max_calls, :last_run
   end
 end
