@@ -1,7 +1,7 @@
 module TinyAgent
   class Agent
-    attr_reader :client, :max_tokens, :max_turns, :turns, :toolbox, :model
-    attr_accessor :messages
+    # Conversation and call count of the last ask, for inspection in the console.
+    attr_reader :messages, :turns
 
     def initialize(client = Anthropic::Client.new, model = MODEL, toolbox = DEFAULT_TOOLBOX)
       @client = client
@@ -21,6 +21,10 @@ module TinyAgent
       end
       finish(response)
     end
+
+    private
+
+    attr_reader :client, :max_tokens, :max_turns, :toolbox, :model
 
     def finish(response)
       case response.stop_reason
