@@ -11,7 +11,8 @@ module TinyAgent
   # every question starts from nothing and the agent holds no state.
   #
   # Every ask hands the run's Trace to each recorder when the question ends,
-  # also when it ends in an error (see Recorders). pricing lets the trace
+  # also when it ends in an error (see Recorders), and publishes it for any
+  # TinyAgent.narrate block around it. pricing lets the trace
   # tell what the question cost.
   #
   # llm is any adapter with chat(messages:, tools:) returning a Response,
@@ -45,7 +46,10 @@ module TinyAgent
       @messages = question_run.messages if keep && result.status == :ok
       result
     ensure
-      record(question_run.trace) if question_run
+      if question_run
+        Storytelling.publish(question_run.trace)
+        record(question_run.trace)
+      end
     end
 
     private

@@ -136,6 +136,17 @@ class AgentTest < Minitest::Test
     assert_empty memory.traces
   end
 
+  def test_ask_publishes_the_trace_and_run_does_not
+    agent = agent_with(FakeLLM.text("One"), FakeLLM.text("Two"))
+
+    heard = TinyAgent::Storytelling.listen do
+      agent.ask("Asked")
+      agent.run("Run").call
+    end
+
+    assert_equal ["Asked"], heard.map(&:question)
+  end
+
   def test_pricing_reaches_the_trace
     pricing = TinyAgent::Pricing.new(input_per_million: 3.0, output_per_million: 15.0)
     response = TinyAgent::Response.new(stop: :done, text: "Hello", usage: TinyAgent::Usage.new(input_tokens: 1_000, output_tokens: 100))
