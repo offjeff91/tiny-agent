@@ -27,7 +27,7 @@ class AgentTest < Minitest::Test
 
   def agent_with(*responses)
     @client = FakeClient.new(*responses)
-    TinyAgent::Agent.new(@client, "test-model", @toolbox)
+    TinyAgent::Agent.new(client: @client, model: "test-model", toolbox: @toolbox)
   end
 
   # The tool_result blocks the agent sent on the given call (1-based).
