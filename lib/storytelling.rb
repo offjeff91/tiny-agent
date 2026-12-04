@@ -1,0 +1,37 @@
+require_relative "storytelling/format"
+require_relative "storytelling/story"
+
+# Telling, in plain English, what was done in steps. It knows nothing about
+# tiny_agent, which uses it, so it can become a gem of its own.
+#
+# Format reads numbers, times and texts; Story is the base for a story of
+# any subject with steps. And below: code that did something worth telling
+# publishes it, and code that wants to know listens for the length of a block.
+#
+#   heard = Storytelling.listen { checkout(order) }
+#   heard # => everything published while checkout ran
+#
+# The code inside the block does not know it is heard. The listeners live
+# in fiber storage, so each request or thread hears only its own work, and
+# a thread or fiber started inside the block is heard too: it inherits
+# that storage. Blocks may nest; each one hears what is published inside.
+module Storytelling
+  LISTENERS = :storytelling_listeners
+
+  # Runs the block and returns what was published while it ran, in order.
+  def self.listen
+    heard = []
+    outer = Fiber[LISTENERS] || []
+    Fiber[LISTENERS] = outer + [heard]
+    yield
+    heard
+  ensure
+    Fiber[LISTENERS] = outer
+  end
+
+  # Hands subject to every block listening now; with none, does nothing.
+  def self.publish(subject)
+    (Fiber[LISTENERS] || []).each { |heard| heard << subject }
+    nil
+  end
+end

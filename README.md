@@ -706,9 +706,9 @@ Read the files in this order; each builds on the previous ones.
 | `lib/tiny_agent/agent.rb` | The configuration: adapter, tools, limits, and whether questions share a history. Builds a run per question and hands its trace to the recorders. |
 | `lib/tiny_agent/usage.rb`, `pricing.rb` | Tokens that add up, and what they cost. |
 | `lib/tiny_agent/trace.rb` | The record of one question, filled in by the run; saved and read back as a hash. |
-| `lib/tiny_agent/storytelling/` | Telling any steps in plain English: the formatting, and a base class whose subclasses declare their lines. Knows nothing about agents. |
+| `lib/storytelling.rb`, `lib/storytelling/` | Telling any steps in plain English: the formatting, and a base class whose subclasses declare their lines. Knows nothing about agents; it would be its own gem. Also `Storytelling.publish` and `listen`, through fiber storage. |
 | `lib/tiny_agent/story.rb` | The trace told in plain English, as declarations on that base. |
-| `lib/tiny_agent/storytelling.rb`, `narration.rb` | Publishing and listening through fiber storage, and `narrate` built on them. |
+| `lib/tiny_agent/narration.rb` | `TinyAgent.narrate`, built on `Storytelling.listen`. |
 | `lib/tiny_agent/recorders/` | Where traces go: memory, a logger, a JSON Lines file with retention. |
 | `lib/tiny_agent/providers/anthropic.rb` | An adapter: translates the gem's messages to the Anthropic Messages API and back. |
 | `lib/tiny_agent/providers.rb` | A factory that picks an adapter by name, and loads its SDK only when used. |
@@ -834,14 +834,16 @@ the history that shows the change.
 
 ```
 bundle install
-bundle exec rake test        # both suites
-bundle exec rake test:lib    # the gem
-bundle exec rake test:rails  # the generator and the Railtie
-bundle exec standardrb .     # style
+bundle exec rake test               # all three suites
+bundle exec rake test:storytelling  # storytelling alone, without tiny_agent
+bundle exec rake test:lib           # the gem
+bundle exec rake test:rails         # the generator and the Railtie
+bundle exec standardrb .            # style
 ```
 
-The two suites run in separate processes because loading Rails adds methods
-to core classes, which could hide a bug in the gem. No test calls a real
+The suites run in separate processes. Loading Rails adds methods to core
+classes, which could hide a bug in the gem; and the storytelling suite
+loads only `storytelling`, which proves it does not need tiny_agent. No test calls a real
 API: the loop is tested against `FakeLLM` (`test/fake_llm.rb`), and the
 Anthropic adapter against `FakeClient` (`test/fake_client.rb`), which stands
 in for the SDK's client. `bin/console` opens IRB with the gem loaded.

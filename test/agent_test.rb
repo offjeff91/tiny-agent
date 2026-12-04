@@ -139,7 +139,7 @@ class AgentTest < Minitest::Test
   def test_ask_publishes_the_trace_and_run_does_not
     agent = agent_with(FakeLLM.text("One"), FakeLLM.text("Two"))
 
-    heard = TinyAgent::Storytelling.listen do
+    heard = Storytelling.listen do
       agent.ask("Asked")
       agent.run("Run").call
     end

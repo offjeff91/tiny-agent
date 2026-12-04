@@ -1,8 +1,8 @@
-require "test_helper"
+# Only storytelling: it must work without tiny_agent.
+require "minitest/autorun"
+require "storytelling"
 
 class ListenTest < Minitest::Test
-  Storytelling = TinyAgent::Storytelling
-
   def test_returns_what_was_published_inside_the_block_in_order
     heard = Storytelling.listen do
       Storytelling.publish(:paid)

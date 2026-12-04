@@ -64,7 +64,7 @@ class NarrationTest < Minitest::Test
     def llm.chat(**) = raise(IOError, "connection reset")
     TinyAgent.configure(llm:)
 
-    heard = TinyAgent::Storytelling.listen do
+    heard = Storytelling.listen do
       assert_raises(IOError) { TinyAgent.agent.ask("Hi") }
     end
 

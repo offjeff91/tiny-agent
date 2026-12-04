@@ -1,7 +1,9 @@
-require "test_helper"
+# Only storytelling: it must work without tiny_agent.
+require "minitest/autorun"
+require "storytelling"
 
 class FormatTest < Minitest::Test
-  Format = TinyAgent::Storytelling::Format
+  Format = Storytelling::Format
 
   def test_quote_wraps_the_text_in_double_quotes
     assert_equal %("Hello"), Format.quote("Hello")
@@ -29,7 +31,7 @@ class FormatTest < Minitest::Test
   end
 
   def test_included_the_methods_are_private
-    reader = Class.new { include TinyAgent::Storytelling::Format }.new
+    reader = Class.new { include Storytelling::Format }.new
 
     assert_equal "1.5 s", reader.send(:seconds, 1.5)
     refute_respond_to reader, :seconds

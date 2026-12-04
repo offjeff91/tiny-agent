@@ -1,4 +1,6 @@
-require "test_helper"
+# Only storytelling: it must work without tiny_agent.
+require "minitest/autorun"
+require "storytelling"
 
 # The base knows nothing about agents: here it tells an online order.
 class StorytellingStoryTest < Minitest::Test
@@ -6,7 +8,7 @@ class StorytellingStoryTest < Minitest::Test
   Paid = Data.define(:amount)
   Shipped = Data.define(:carrier, :days)
 
-  class OrderStory < TinyAgent::Storytelling::Story
+  class OrderStory < Storytelling::Story
     header { "Order #{subject.number}" }
     header { "#{plural(subject.steps.size, "step")}." }
 
@@ -37,17 +39,17 @@ class StorytellingStoryTest < Minitest::Test
   end
 
   def test_declarations_belong_to_their_class
-    other = Class.new(TinyAgent::Storytelling::Story) { header { "Other" } }
+    other = Class.new(Storytelling::Story) { header { "Other" } }
 
     assert_equal 2, OrderStory.headers.size
     assert_equal 1, other.headers.size
-    assert_empty TinyAgent::Storytelling::Story.headers
+    assert_empty Storytelling::Story.headers
   end
 
-  def test_it_uses_nothing_of_tiny_agent_outside_storytelling
-    source = Dir[File.expand_path("../../lib/tiny_agent/storytelling{.rb,/*.rb}", __dir__)].map { |file| File.read(file) }.join
+  def test_it_uses_nothing_of_tiny_agent
+    source = Dir[File.expand_path("../../lib/storytelling{.rb,/**/*.rb}", __dir__)].map { |file| File.read(file) }.join
 
-    refute_match(/TinyAgent::(?!Storytelling)/, source)
+    refute_match(/TinyAgent/, source)
     refute_match(/\b(Trace|Agent|Usage|Pricing|Response)\b/, source)
   end
 end
