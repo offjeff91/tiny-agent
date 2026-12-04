@@ -773,10 +773,10 @@ Storytelling.tell TinyAgent::Agent::Run do
     fields question: -> { @messages.last[:text] }, history_size: -> { @messages.size - 1 }
   end
 
-  story :call, say: :status   # read as run.trace; its end told by the Result's status
-
-  say :stop, from: :send_message   # each model call, told by why the model stopped
-  say :error, from: :run_tool      # each tool run, by whether it failed
+  tell_story_of :call, say: :status do # run.trace; its end told by the Result's status
+    say :stop, from: :send_message      # each model call, told by why the model stopped
+    say :error, from: :run_tool         # each tool run, by whether it failed
+  end
 
   total "send_message.usage"   # trace.usage: every model call's tokens, added up
   price "usage", per: 1_000_000 # trace.cost: each kind of token times settings[:pricing]
