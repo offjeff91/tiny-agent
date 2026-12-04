@@ -270,7 +270,7 @@ trace.usage         # => #<data TinyAgent::Usage input_tokens=1283, output_token
 trace.cost          # => 0.004629, or nil without pricing
 trace.steps         # => [ModelCall, ToolRun, ModelCall]
 trace.tool_runs     # => [#<data ToolRun name="get_balance", input={}, content="1032.4", ...>]
-trace.to_h          # => a plain hash, ready for JSON
+trace.to_h          # => a plain hash, ready for JSON (written by storytelling, from the fields and steps)
 TinyAgent::Trace.from_h(hash) # => the trace back, from to_h read with symbol keys
 ```
 
@@ -666,12 +666,12 @@ Every message in a history is one of three hashes:
 
 | Class | Methods |
 |---|---|
-| `Trace` | A `Storytelling::Chronicle`, which gives `started_at`, `finished_at`, `status`, `error`, `steps`, `duration`, `ok?`, `finished(result, at:)` and `failed(error, at:)`. Its own: `question`, `history_size`, `pricing`, `model_calls`, `tool_runs`, `usage`, `cost`, `story`, `to_h`, `Trace.from_h(hash)`. |
+| `Trace` | A `Storytelling::Chronicle`, which gives `started_at`, `finished_at`, `status`, `error`, `steps`, `duration`, `ok?`, `finished(result, at:)`, `failed(error, at:)`, and `to_h` and `Trace.from_h(hash)` for saving. Its own: `fields :question, history_size: 0, pricing: nil`, `model_calls`, `tool_runs`, `usage`, `cost`, `story`. |
 | `Trace::ModelCall` | `duration`, `stop`, `text`, `tool_calls`, `usage`; `from_call(args:, value:, duration:)`, how a `send_message` becomes one. |
 | `Trace::ToolRun` | `duration`, `name`, `input`, `content`, `error`; `from_call`, how a `run_tool(call)` becomes one. |
 | `Trace::Pricing` | `input_per_million`, `output_per_million`; `cost(usage)` in dollars. |
 | `Trace::Story` | `Trace::Story.new(trace).to_s`, the plain-English text; `trace.story` is the short way. A `Storytelling::Story`. |
-| `Trace::Narration` | A `Storytelling::Narration` of traces: `traces`, `value`, `duration`, `usage`, `cost`, `to_s`. |
+| `Trace::Narration` | A `Storytelling::Narration` of traces: `traces`, `value`, `duration` and `total` (from the gem), `usage`, `cost`, `to_s`. |
 
 `Storytelling::Narrated`, `Chronicle`, `Story`, `Narrator`, `Narration`, `listen`,
 `publish` and the recorders come from the storytelling gem: see [its README](../storytelling/README.md#api-reference).
