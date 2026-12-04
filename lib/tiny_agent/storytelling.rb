@@ -3,6 +3,7 @@ require "storytelling"
 Storytelling.tell TinyAgent::Agent::Run do
   story_for :call do
     header :question, history_size: 0
+    outcome by: :status
 
     tell :stop, from: :send_message
     tell :error, from: :run_tool

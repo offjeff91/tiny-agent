@@ -761,8 +761,9 @@ The telling is in one script, `lib/tiny_agent/storytelling.rb`:
 
 ```ruby
 Storytelling.tell TinyAgent::Agent::Run do
-  story_for :call do                  # run.story; its end told by the Result's status
-    header :question, history_size: 0  # read from the run's @question and @history_size
+  story_for :call do                  # run.story
+    header :question, history_size: 0  # kept with it, from the run's @question and @history_size
+    outcome by: :status                # its end, by the Result's status
 
     tell :stop, from: :send_message    # each model call, told by why the model stopped
     tell :error, from: :run_tool       # each tool run, by whether it failed
@@ -776,13 +777,29 @@ end
 `storytelling.en.yml` is enough for storytelling to put `narrate` on
 `TinyAgent`, the top of `TinyAgent::Agent::Run`.
 
-The three header lines, the sentences for each way a question ends, and
-for each model call by why the model stopped (`tell :stop, from:
-:send_message`), and for each tool run, by whether it failed (`tell :error,
-from: :run_tool`), live in
-`lib/tiny_agent/storytelling.en.yml`, found by its name next to the
-script, like a Rails locale: `ok: 'Answer: "%{text}"'`, filled with the
-`Result`'s members, `%{error}` and `%{took}`.
+The words live in `lib/tiny_agent/storytelling.en.yml`, found by its name
+next to the script, like a Rails locale, and laid out like the script: a
+section per method, then the member each text is chosen by.
+
+```yaml
+call:              # story_for :call
+  header: [...]    #   the three lines above the steps
+  status:          #   outcome by: :status
+    ok: 'Answer: "%{text}"'
+send_message:      # tell :stop, from: :send_message
+  stop:
+    done: 'Asked the model (%{took}, ...). It answered: "%{text}"'
+run_tool:          # tell :error, from: :run_tool
+  error:
+    "true": "Ran %{args.name} %{args.input} (%{took}). It failed: %{content}"
+narration:         # TinyAgent.narrate { }
+  summary: "In total: ..."
+```
+
+Each `%{...}` is filled from what that method returned (the `Result`, the
+`Response`, the `ToolResult`), plus `%{took}`, `%{error}` and `%{args}`.
+`Storytelling.explain(TinyAgent::Agent::Run)` prints all of this from the
+script itself.
 
 `tell` checks that `call`, `send_message` and `run_tool` exist, then
 wraps them from outside (a prepended module, `Run::Narrated`). Calling

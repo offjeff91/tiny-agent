@@ -1,36 +1,43 @@
-# The texts of tiny_agent's stories, read by storytelling.rb, the script
-# with the same name. Each key under # The three lines above the steps. A part in [brackets] is left out when a
-# value in it is nil or zero: no history, no time while running, no pricing.
-header:
-  - 'Question: "%{question}"[ (earlier messages: %{history_size})]'
-  - "%{outcome}"
-  - "[Took %{took}; ]model calls: %{calls.send_message}, tool runs: %{calls.run_tool}[, tokens: %{chronicle.usage.input_tokens} in, %{chronicle.usage.output_tokens} out][, cost: $%{chronicle.usage.cost}]."
+# The words of tiny_agent's stories, laid out like storytelling.rb, the
+# script with the same name: a section per method, then the member each
+# text is chosen by. A part in [brackets] is left out when a value in it is
+# nil or zero: no history, no time while running, no pricing.
 
-outcome:
-  ok: 'Answer: "%{text}"'
-  truncated: 'Cut off at the token limit. Partial answer: "%{text}"'
-  refused: "The model refused to answer."
-  turn_limit: "Stopped at the call limit: the model still wanted tools."
-  unexpected_stop: "Stopped: the model stopped for a reason the gem does not know."
-  error: "Failed: %{error}"
-  running: "Still running."
+# story_for :call: the lines above the steps, then how the question ended,
+# by the Result's status.
+call:
+  header:
+    - 'Question: "%{question}"[ (earlier messages: %{history_size})]'
+    - "%{outcome}"
+    - "[Took %{took}; ]model calls: %{calls.send_message}, tool runs: %{calls.run_tool}[, tokens: %{chronicle.usage.input_tokens} in, %{chronicle.usage.output_tokens} out][, cost: $%{chronicle.usage.cost}]."
+  status:
+    ok: 'Answer: "%{text}"'
+    truncated: 'Cut off at the token limit. Partial answer: "%{text}"'
+    refused: "The model refused to answer."
+    turn_limit: "Stopped at the call limit: the model still wanted tools."
+    unexpected_stop: "Stopped: the model stopped for a reason the gem does not know."
+    error: "Failed: %{error}"
+    running: "Still running."
 
-# One line per model call (send_message), by why the model stopped: the
+# tell :stop, from: :send_message: one line per model call, by the
 # Response's stop. %{tool_calls.name} is the name of every tool it asked for.
-steps:
-  send_message:
+send_message:
+  stop:
     tool_use: "Asked the model (%{took}, %{usage.input_tokens} tokens in, %{usage.output_tokens} out). It asked to run %{tool_calls.name}."
     done: 'Asked the model (%{took}, %{usage.input_tokens} tokens in, %{usage.output_tokens} out). It answered: "%{text}"'
     truncated: 'Asked the model (%{took}, %{usage.input_tokens} tokens in, %{usage.output_tokens} out). It ran out of tokens: "%{text}"'
     refused: "Asked the model (%{took}). It refused."
     other: "Asked the model (%{took}). It stopped for a reason the gem does not know."
-  # One line per tool run (run_tool), by the ToolResult's error. %{args} is
-  # what run_tool was given: the ToolCall.
-  run_tool:
+
+# tell :error, from: :run_tool: one line per tool run, by the ToolResult's
+# error. %{args} is what run_tool was given: the ToolCall.
+run_tool:
+  error:
     "false": "Ran %{args.name} %{args.input} (%{took}): %{content}"
     "true": "Ran %{args.name} %{args.input} (%{took}). It failed: %{content}"
 
-# TinyAgent.narrate { ... }: after every question's story, the totals.
+# TinyAgent.narrate { ... }: after every question's story, the totals. This
+# section is also what defines TinyAgent.narrate.
 narration:
   summary: "In total: questions: %{count}, %{took}, tokens: %{total.usage.input_tokens} in, %{total.usage.output_tokens} out[, cost: $%{total.usage.cost}]."
   nothing: "No questions were asked."
