@@ -51,9 +51,8 @@ module TinyAgent
 
       def send_message
         @turns += 1
-        started = clock.call
-        response = llm.chat(messages:, tools: toolbox.definitions)
-        trace.add_model_call(response, duration: clock.call - started)
+        response, duration = timed(clock:) { llm.chat(messages:, tools: toolbox.definitions) }
+        trace.add_model_call(response, duration:)
         response
       end
 
@@ -70,9 +69,8 @@ module TinyAgent
 
       def run_tools(response)
         response.tool_calls.map do |call|
-          started = clock.call
-          result = toolbox.find(call.name).result_for(call)
-          trace.add_tool_run(call, result, duration: clock.call - started)
+          result, duration = timed(clock:) { toolbox.find(call.name).result_for(call) }
+          trace.add_tool_run(call, result, duration:)
           result
         end
       end

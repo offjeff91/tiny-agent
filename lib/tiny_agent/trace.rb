@@ -1,31 +1,29 @@
-require "time"
-
 module TinyAgent
   # The record of one question: every model call and tool run, in order,
   # with how long each took and the tokens it used, then how it ended. A Run
-  # fills it in as it goes. It answers the totals (duration, usage, cost),
-  # tells itself in plain English with story, and turns into a plain hash
-  # for saving with to_h, and back with from_h.
-  class Trace
+  # fills it in as it goes. It answers the totals (usage, cost), tells
+  # itself in plain English with story, and turns into a plain hash for
+  # saving with to_h, and back with from_h.
+  #
+  # What any record of steps has (start, end, status, error, duration,
+  # finished and failed for narrate, ok?) comes from Storytelling::Chronicle.
+  class Trace < Storytelling::Chronicle
     # One call to the model: its answer, why it stopped, and what it used.
     ModelCall = Data.define(:duration, :stop, :text, :tool_calls, :usage)
 
     # One tool run: what the model sent it and what it answered.
     ToolRun = Data.define(:duration, :name, :input, :content, :error)
 
-    attr_reader :question, :history_size, :pricing, :started_at, :finished_at, :status, :error, :steps
+    attr_reader :question, :history_size, :pricing
 
     # history_size is how many earlier messages were sent before the
-    # question, when the agent keeps a conversation.
-    def initialize(question:, started_at:, history_size: 0, pricing: nil, steps: [], finished_at: nil, status: nil, error: nil)
+    # question, when the agent keeps a conversation. The rest (started_at,
+    # steps, status...) is Storytelling::Chronicle's.
+    def initialize(question:, history_size: 0, pricing: nil, **chronicle)
+      super(**chronicle)
       @question = question
-      @started_at = started_at
       @history_size = history_size
       @pricing = pricing
-      @steps = steps
-      @finished_at = finished_at
-      @status = status
-      @error = error
     end
 
     def add_model_call(response, duration:)
@@ -36,38 +34,12 @@ module TinyAgent
       steps << ToolRun.new(duration:, name: tool_call.name, input: tool_call.input, content: tool_result.content, error: tool_result.error)
     end
 
-    # status is the Result's status, or :error when the run raised; error is then its message.
-    def finish(status, at:, error: nil)
-      @status = status
-      @finished_at = at
-      @error = error
-    end
-
-    # What Storytelling::Narrator tells the trace when the run ends.
-    def finished(result, at:)
-      finish(result.status, at:)
-    end
-
-    def failed(error, at:)
-      finish(:error, at:, error: "#{error.class}: #{error.message}")
-    end
-
-    # Whether the question was answered; Storytelling's Log warns when not.
-    def ok?
-      status == :ok
-    end
-
     def model_calls
       steps.grep(ModelCall)
     end
 
     def tool_runs
       steps.grep(ToolRun)
-    end
-
-    # Seconds from the question to the end, or nil while it runs.
-    def duration
-      finished_at && finished_at - started_at
     end
 
     def usage
@@ -83,26 +55,12 @@ module TinyAgent
       Story.new(self).to_s
     end
 
-    # Only strings, numbers, booleans, nil, arrays and hashes, ready for JSON.
     def to_h
-      {
-        question:, history_size:, status: status&.to_s, error:,
-        started_at: started_at.iso8601(6), finished_at: finished_at&.iso8601(6),
-        pricing: pricing&.to_h,
-        steps: steps.map { |step| step_to_h(step) }
-      }
+      {question:, history_size:, pricing: pricing&.to_h, **super}
     end
 
-    # Rebuilds a Trace from to_h, read back with symbol keys (JSON.parse(..., symbolize_names: true)).
-    def self.from_h(hash)
-      new(
-        question: hash[:question], history_size: hash[:history_size],
-        status: hash[:status]&.to_sym, error: hash[:error],
-        started_at: Time.iso8601(hash[:started_at]),
-        finished_at: hash[:finished_at] && Time.iso8601(hash[:finished_at]),
-        pricing: hash[:pricing] && Pricing.new(**hash[:pricing]),
-        steps: hash[:steps].map { |step| step_from_h(step) }
-      )
+    def self.fields_from_h(hash)
+      {question: hash[:question], history_size: hash[:history_size], pricing: hash[:pricing] && Pricing.new(**hash[:pricing])}
     end
 
     def self.step_from_h(step)
@@ -113,9 +71,14 @@ module TinyAgent
         ToolRun.new(duration: step[:duration], name: step[:name], input: step[:input], content: step[:content], error: step[:error])
       end
     end
-    private_class_method :step_from_h
+    private_class_method :fields_from_h, :step_from_h
 
     private
+
+    # The run's status is its Result's.
+    def status_of(result)
+      result.status
+    end
 
     def step_to_h(step)
       case step
