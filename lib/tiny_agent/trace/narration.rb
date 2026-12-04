@@ -20,23 +20,12 @@ module TinyAgent
     # Storytelling's Narration of the traces heard in a block, with the
     # questions' totals: time, tokens and cost.
     class Narration < Storytelling::Narration
-      include Storytelling::Format
-
       def traces = subjects
 
-      def duration
-        traces.sum { |trace| trace.duration || 0 }
-      end
-
-      def usage
-        traces.map(&:usage).reduce(Usage.none, :+)
-      end
+      def usage = total(:usage) || Usage.none
 
       # nil when no question had pricing.
-      def cost
-        costs = traces.filter_map(&:cost)
-        costs.sum unless costs.empty?
-      end
+      def cost = total(:cost)
 
       private
 

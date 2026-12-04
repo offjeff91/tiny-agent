@@ -1,6 +1,8 @@
 require "test_helper"
 
 class StoryTest < Minitest::Test
+  include MessageHelpers
+
   def usage(input, output) = TinyAgent::Usage.new(input_tokens: input, output_tokens: output)
 
   def trace(history_size: 0, pricing: TinyAgent::Trace::Pricing.new(input_per_million: 3.0, output_per_million: 15.0))
@@ -11,9 +13,9 @@ class StoryTest < Minitest::Test
 
   def test_tells_a_question_answered_with_a_tool
     trace = trace()
-    trace.add_model_call(TinyAgent::Response.new(stop: :tool_use, tool_calls: [rent_call], usage: usage(800, 40)), duration: 1.5)
-    trace.add_tool_run(rent_call, TinyAgent::ToolResult.new(tool_call_id: "toolu_1", content: "900.0"), duration: 0.01)
-    trace.add_model_call(TinyAgent::Response.new(stop: :done, text: "You spent 900.00 on rent.", usage: usage(200, 60)), duration: 2.0)
+    trace.steps << model_call(TinyAgent::Response.new(stop: :tool_use, tool_calls: [rent_call], usage: usage(800, 40)), duration: 1.5)
+    trace.steps << tool_run(rent_call, TinyAgent::ToolResult.new(tool_call_id: "toolu_1", content: "900.0"), duration: 0.01)
+    trace.steps << model_call(TinyAgent::Response.new(stop: :done, text: "You spent 900.00 on rent.", usage: usage(200, 60)), duration: 2.0)
     trace.finish(:ok, at: Time.utc(2026, 12, 4, 10, 0, 3.5))
 
     assert_equal <<~STORY.chomp, trace.story
@@ -29,8 +31,8 @@ class StoryTest < Minitest::Test
 
   def test_tells_what_the_model_said_with_its_tool_calls_and_a_failed_tool
     trace = trace(pricing: nil)
-    trace.add_model_call(TinyAgent::Response.new(stop: :tool_use, text: "Let me check.", tool_calls: [rent_call]), duration: 0.2)
-    trace.add_tool_run(rent_call, TinyAgent::ToolResult.new(tool_call_id: "toolu_1", content: "Error: kaboom", error: true), duration: 0.002)
+    trace.steps << model_call(TinyAgent::Response.new(stop: :tool_use, text: "Let me check.", tool_calls: [rent_call]), duration: 0.2)
+    trace.steps << tool_run(rent_call, TinyAgent::ToolResult.new(tool_call_id: "toolu_1", content: "Error: kaboom", error: true), duration: 0.002)
 
     lines = trace.story.lines(chomp: true)
 
@@ -52,7 +54,7 @@ class StoryTest < Minitest::Test
       error: "Failed: IOError: connection reset"
     }.each do |status, outcome|
       trace = trace()
-      trace.add_model_call(TinyAgent::Response.new(stop: :truncated, text: "Part"), duration: 1.0)
+      trace.steps << model_call(TinyAgent::Response.new(stop: :truncated, text: "Part"), duration: 1.0)
       trace.finish(status, at: Time.utc(2026, 12, 4, 10, 0, 1), error: ("IOError: connection reset" if status == :error))
 
       assert_equal outcome, trace.story.lines[1].chomp, "status #{status}"
@@ -65,7 +67,7 @@ class StoryTest < Minitest::Test
 
   def test_cuts_long_texts
     trace = trace()
-    trace.add_model_call(TinyAgent::Response.new(stop: :done, text: "a" * 500), duration: 1.0)
+    trace.steps << model_call(TinyAgent::Response.new(stop: :done, text: "a" * 500), duration: 1.0)
     trace.finish(:ok, at: Time.utc(2026, 12, 4, 10, 0, 1))
 
     assert_equal %(Answer: "#{"a" * 200}..."), trace.story.lines[1].chomp

@@ -2,34 +2,18 @@ module TinyAgent
   # The record of one question: every model call and tool run, in order,
   # with how long each took and the tokens it used, then how it ended. A Run
   # fills it in as it goes. It answers the totals (usage, cost), tells
-  # itself in plain English with story, and turns into a plain hash for
-  # saving with to_h, and back with from_h.
+  # itself in plain English with story.
   #
   # What any record of steps has (start, end, status, error, duration,
-  # finished and failed for narrate, ok?) comes from Storytelling::Chronicle.
+  # finished and failed for narrate, ok?, to_h and from_h for saving)
+  # comes from Storytelling::Chronicle.
   #
   # Its parts live in trace/: the two kinds of step (ModelCall, ToolRun),
   # Pricing, the Story that tells it, and the Narration of a block.
   class Trace < Storytelling::Chronicle
-    attr_reader :question, :history_size, :pricing
-
     # history_size is how many earlier messages were sent before the
-    # question, when the agent keeps a conversation. The rest (started_at,
-    # steps, status...) is Storytelling::Chronicle's.
-    def initialize(question:, history_size: 0, pricing: nil, **chronicle)
-      super(**chronicle)
-      @question = question
-      @history_size = history_size
-      @pricing = pricing
-    end
-
-    def add_model_call(response, duration:)
-      steps << ModelCall.new(duration:, stop: response.stop, text: response.text, tool_calls: response.tool_calls, usage: response.usage)
-    end
-
-    def add_tool_run(tool_call, tool_result, duration:)
-      steps << ToolRun.new(duration:, name: tool_call.name, input: tool_call.input, content: tool_result.content, error: tool_result.error)
-    end
+    # question, when the agent keeps a conversation.
+    fields :question, history_size: 0, pricing: nil
 
     def model_calls
       steps.grep(ModelCall)
@@ -51,20 +35,6 @@ module TinyAgent
     def story
       Story.new(self).to_s
     end
-
-    def to_h
-      {question:, history_size:, pricing: pricing&.to_h, **super}
-    end
-
-    def self.fields_from_h(hash)
-      {question: hash[:question], history_size: hash[:history_size], pricing: hash[:pricing] && Pricing.new(**hash[:pricing])}
-    end
-
-    # A step back from its hash, by the type its to_h wrote.
-    def self.step_from_h(step)
-      {"model_call" => ModelCall, "tool_run" => ToolRun}.fetch(step[:type]).from_h(step)
-    end
-    private_class_method :fields_from_h, :step_from_h
 
     private
 
