@@ -16,14 +16,30 @@ module TinyAgent
   # does not take. Instead of provider, llm: takes an adapter already built,
   # such as a fake one in tests; provider settings next to it would be
   # ignored, so they raise instead.
-  def self.configure(provider: nil, llm: nil, max_calls: 6, **provider_options)
+  #
+  # The rest says what to do with the trace of each question, with keys
+  # that fit in a YAML file:
+  #   pricing          {input_per_million:, output_per_million:}, to show costs
+  #   log              true to write each question's story to logger
+  #   logger           where log writes; $stdout by default, Rails.logger in Rails
+  #   traces           a file to save every trace in, one JSON line each
+  #   keep_traces_for  days to keep saved traces; without it, they are all kept
+  #   recorders        more recorders, any objects with record(trace)
+  def self.configure(provider: nil, llm: nil, max_calls: 6, pricing: nil, log: false, logger: nil,
+    traces: nil, keep_traces_for: nil, recorders: [], **provider_options)
     if llm
       ignored = provider_options.keys
       ignored.unshift(:provider) if provider
       raise ArgumentError, "llm: replaces the provider settings; remove #{ignored.join(", ")}" if ignored.any?
     end
+    raise ArgumentError, "keep_traces_for: needs traces: to know which file to clean" if keep_traces_for && !traces
+
     @llm = llm || Providers.build(provider, **provider_options)
     @max_calls = max_calls
+    @pricing = pricing && Pricing.new(**pricing)
+    @recorders = recorders.dup
+    @recorders << Recorders::Log.new(logger || Logger.new($stdout)) if log
+    @recorders << Recorders::JsonLines.new(traces, keep_for: keep_traces_for) if traces
   end
 
   # The Tools module, or nil when the app has none.
@@ -37,7 +53,7 @@ module TinyAgent
   # keep: true gives a chat session, whose questions share a history.
   def self.agent(keep: false)
     raise NotConfigured, "call TinyAgent.configure first" if @llm.nil?
-    Agent.new(llm: @llm, toolbox:, max_calls: @max_calls, keep:)
+    Agent.new(llm: @llm, toolbox:, max_calls: @max_calls, keep:, pricing: @pricing, recorders: @recorders)
   end
 
   def self.toolbox

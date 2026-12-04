@@ -10,6 +10,10 @@ module TinyAgent
   # Such an agent holds state, so use one per chat. Without keep,
   # every question starts from nothing and the agent holds no state.
   #
+  # Every ask hands the run's Trace to each recorder when the question ends,
+  # also when it ends in an error (see Recorders). pricing lets the trace
+  # tell what the question cost.
+  #
   # llm is any adapter with chat(messages:, tools:) returning a Response,
   # usually built with Providers.build from the app's configuration. The
   # tools come from the app too; without a toolbox the agent has none.
@@ -18,18 +22,21 @@ module TinyAgent
     attr_reader :messages
 
     # max_calls is a safety net only: a normal question ends with stop :done.
-    def initialize(llm:, toolbox: Toolbox.new([]), max_calls: 6, keep: false)
+    def initialize(llm:, toolbox: Toolbox.new([]), max_calls: 6, keep: false, pricing: nil, recorders: [])
       @llm = llm
       @toolbox = toolbox
       @max_calls = max_calls
       @keep = keep
+      @pricing = pricing
+      @recorders = recorders
       @messages = []
     end
 
     # A Run for one question, not started yet. Call it, then read its
-    # messages and turns to see what happened.
+    # messages, turns and trace to see what happened. Nothing is recorded:
+    # only ask hands traces to the recorders.
     def run(question, history: [])
-      Run.new(question, llm:, toolbox:, max_calls:, history:)
+      Run.new(question, llm:, toolbox:, max_calls:, history:, pricing:)
     end
 
     def ask(question)
@@ -37,10 +44,21 @@ module TinyAgent
       result = question_run.call
       @messages = question_run.messages if keep && result.status == :ok
       result
+    ensure
+      record(question_run.trace) if question_run
     end
 
     private
 
-    attr_reader :llm, :toolbox, :max_calls, :keep
+    attr_reader :llm, :toolbox, :max_calls, :keep, :pricing, :recorders
+
+    # A recorder that fails must not take the answer with it.
+    def record(trace)
+      recorders.each do |recorder|
+        recorder.record(trace)
+      rescue => e
+        warn "tiny_agent: #{recorder.class} could not record the trace: #{e.class}: #{e.message}"
+      end
+    end
   end
 end

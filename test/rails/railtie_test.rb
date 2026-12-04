@@ -69,4 +69,13 @@ class RailtieTest < Minitest::Test
 
     assert_raises(TinyAgent::NotConfigured) { TinyAgent.agent }
   end
+
+  def test_a_traces_file_is_relative_to_the_app_root
+    app = app_with({llm: FakeLLM.new(FakeLLM.text("Hello")), traces: "log/tiny_agent.jsonl"})
+
+    TinyAgent::Railtie.setup(app)
+    TinyAgent.agent.ask("Hi")
+
+    assert app.root.join("log", "tiny_agent.jsonl").exist?
+  end
 end

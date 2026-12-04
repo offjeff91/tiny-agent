@@ -4,6 +4,9 @@ module TinyAgent
   # TinyAgent.configure, so the app needs no initializer. It also loads the
   # Tools module (app/models/tools/): Zeitwerk loads a class only on first
   # use, and Toolbox.from_namespace finds only classes already loaded.
+  #
+  # log: true writes to Rails.logger, and a traces: file is relative to the
+  # app's root, so "log/tiny_agent.jsonl" lands in the app's log folder.
   class Railtie < Rails::Railtie
     # to_prepare runs at boot and again after each code reload in development.
     config.to_prepare { Railtie.setup(Rails.application) }
@@ -11,8 +14,9 @@ module TinyAgent
     def self.setup(app)
       return unless app.root.join("config", "tiny_agent.yml").exist?
 
-      settings = app.config_for(:tiny_agent)
-      TinyAgent.configure(**settings)
+      settings = app.config_for(:tiny_agent).to_h
+      settings[:traces] = app.root.join(settings[:traces]).to_s if settings[:traces]
+      TinyAgent.configure(logger: Rails.logger, **settings)
       tools = TinyAgent.tools_module
       app.autoloaders.main.eager_load_namespace(tools) if tools
     end

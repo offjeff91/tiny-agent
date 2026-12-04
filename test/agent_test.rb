@@ -93,4 +93,56 @@ class AgentTest < Minitest::Test
 
     assert_equal [user("Hi"), answer("Hello")], agent.messages
   end
+
+  def test_ask_hands_the_trace_to_every_recorder
+    memory = TinyAgent::Recorders::Memory.new
+    other = TinyAgent::Recorders::Memory.new
+
+    agent_with(FakeLLM.text("Hello"), recorders: [memory, other]).ask("Hi")
+
+    assert_equal "Hi", memory.last.question
+    assert_equal :ok, memory.last.status
+    assert_same memory.last, other.last
+  end
+
+  def test_a_question_that_raises_is_recorded_and_raises_again
+    llm = Object.new
+    def llm.chat(**) = raise(IOError, "connection reset")
+    memory = TinyAgent::Recorders::Memory.new
+
+    assert_raises(IOError) { TinyAgent::Agent.new(llm:, recorders: [memory]).ask("Hi") }
+    assert_equal :error, memory.last.status
+  end
+
+  def test_a_recorder_that_fails_does_not_break_the_answer
+    broken = Object.new
+    def broken.record(_trace) = raise(IOError, "disk full")
+    memory = TinyAgent::Recorders::Memory.new
+    agent = agent_with(FakeLLM.text("Hello"), recorders: [broken, memory])
+
+    result = nil
+    _, warning = capture_io { result = agent.ask("Hi") }
+
+    assert_equal :ok, result.status
+    assert_match(/could not record the trace: IOError: disk full/, warning)
+    assert_equal "Hi", memory.last.question
+  end
+
+  def test_run_records_nothing
+    memory = TinyAgent::Recorders::Memory.new
+
+    agent_with(FakeLLM.text("Hello"), recorders: [memory]).run("Hi").call
+
+    assert_empty memory.traces
+  end
+
+  def test_pricing_reaches_the_trace
+    pricing = TinyAgent::Pricing.new(input_per_million: 3.0, output_per_million: 15.0)
+    response = TinyAgent::Response.new(stop: :done, text: "Hello", usage: TinyAgent::Usage.new(input_tokens: 1_000, output_tokens: 100))
+
+    run = agent_with(response, pricing:).run("Hi")
+    run.call
+
+    assert_in_delta 0.0045, run.trace.cost
+  end
 end
