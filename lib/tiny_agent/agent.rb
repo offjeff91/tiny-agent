@@ -1,7 +1,8 @@
 module TinyAgent
+  # Runs the loop: ask the model, run the tools it asks for, repeat until it stops.
   class Agent
-    # Conversation and call count of the last ask, for inspection in the console.
-    attr_reader :messages, :turns
+    # Call count of the last ask, for inspection in the console.
+    attr_reader :turns
 
     def initialize(client: Anthropic::Client.new, model: MODEL, toolbox: DEFAULT_TOOLBOX)
       @client = client
@@ -12,35 +13,34 @@ module TinyAgent
     end
 
     def ask(question)
-      @messages = []
+      @conversation = Conversation.new(question)
       @turns = 0
-      response = send_simple_message(question)
+      response = send_message
       while expecting_tool?(response)
         return Result.new(status: :turn_limit, text: "") if turns >= max_turns
-        response = send_tool_message(response)
+        conversation.add_tool_turn(response, run_tools(response))
+        response = send_message
       end
       Result.from(response)
     end
 
+    # Messages of the last ask, for inspection in the console; nil before the first ask.
+    def messages
+      conversation&.messages
+    end
+
     private
 
-    attr_reader :client, :max_tokens, :max_turns, :toolbox, :model
+    attr_reader :client, :max_tokens, :max_turns, :toolbox, :model, :conversation
 
     def send_message
       @turns += 1
-      client.messages.create(model:, max_tokens:, tools: toolbox.definitions, messages:)
+      client.messages.create(model:, max_tokens:, tools: toolbox.definitions, messages: conversation.messages)
     end
 
-    def send_simple_message(message)
-      messages << {role: "user", content: message}
-      send_message
-    end
-
-    def send_tool_message(response)
+    def run_tools(response)
       calls = response.content.select { |block| block.type == :tool_use }
-      messages << {role: "assistant", content: response.content}
-      messages << {role: "user", content: calls.map { |call| toolbox.result_for(call) }}
-      send_message
+      calls.map { |call| toolbox.result_for(call) }
     end
 
     def expecting_tool?(response)
