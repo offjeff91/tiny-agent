@@ -763,19 +763,24 @@ The telling is in one script, `lib/tiny_agent/storytelling.rb`:
 Storytelling.tell TinyAgent::Agent::Run do
   story_for :call do                  # run.story
     keep :question, :history_size      # copied into each story from the run's @question and @history_size
-    outcome by: :status                # its end, by the Result's status
+    header                             # call.header: the lines above the steps
+    outcome by: :status                # call.outcome: its end, by the Result's status
 
     tell :stop, from: :send_message    # each model call, told by why the model stopped
     tell :error, from: :run_tool       # each tool run, by whether it failed
 
     tell { total_of send_message: :usage } # usage: every model call's tokens, added up
   end
+
+  narration on: TinyAgent              # narration: TinyAgent.narrate { }
 end
 ```
 
-`TinyAgent.narrate { }` needs no line: the `narration:` section of
-`storytelling.en.yml` is enough for storytelling to put `narrate` on
-`TinyAgent`, the top of `TinyAgent::Agent::Run`.
+Each line of the script is a key of the texts file: `story_for :call` is
+`call:`, `header` is `call.header:`, `outcome by: :status` is
+`call.outcome:`, `tell :stop, from: :send_message` is `send_message.stop:`,
+`narration on: TinyAgent` is `narration:` and defines `TinyAgent.narrate { }`.
+`keep` and `total_of` have no key: they are values the texts use.
 
 The words live in `lib/tiny_agent/storytelling.en.yml`, found by its name
 next to the script, like a Rails locale, and laid out like the script: a
@@ -783,8 +788,8 @@ section per method, then the member each text is chosen by.
 
 ```yaml
 call:              # story_for :call
-  header: [...]    #   the three lines above the steps
-  status:          #   outcome by: :status
+  header: [...]    #   header: the three lines above the steps
+  outcome:         #   outcome by: :status
     ok: 'Answer: "%{text}"'
 send_message:      # tell :stop, from: :send_message
   stop:
@@ -792,7 +797,7 @@ send_message:      # tell :stop, from: :send_message
 run_tool:          # tell :error, from: :run_tool
   error:
     "true": "Ran %{args.name} %{args.input} (%{took}). It failed: %{content}"
-narration:         # TinyAgent.narrate { }
+narration:         # narration on: TinyAgent
   summary: "In total: ..."
 ```
 
