@@ -2,7 +2,7 @@
 
 A small LLM agent loop in plain Ruby, written to be read.
 
-The whole library is about 910 lines, plus 180 of `storytelling`, the part
+The whole library is about 790 lines, plus 320 of `storytelling`, the part
 that tells what happened and could be a gem of its own. It is meant for
 learning how an agent works inside: how the loop decides to keep going, how
 tool calls travel between the model and your code, and where a provider
@@ -301,17 +301,18 @@ is heard before the error goes on.
 ### Recorders: where traces go
 
 `ask` hands each finished trace to the configured **recorders**, also when
-the question raised. A recorder is any object with `record(trace)`. The gem
-has three:
+the question raised. A recorder is any object with `record(trace)`. The
+three below come from `Storytelling::Recorders`, which work for any
+subject; `configure` sets them up for traces:
 
 | Recorder | Turned on by | What it does |
 |---|---|---|
-| `Recorders::Log` | `log: true` | Writes each story to `logger`: `info` when the question ended `:ok`, `warn` otherwise. The verbose mode. |
-| `Recorders::JsonLines` | `traces: "log/tiny_agent.jsonl"` | Saves each trace as one line of JSON. With `keep_traces_for: 7`, each save deletes the traces older than 7 days. |
-| `Recorders::Memory` | `recorders: [memory]` | Keeps the last 100 traces in memory (`limit:` to change), for the console and tests. |
+| `Storytelling::Recorders::Log` | `log: true` | Writes each story to `logger`, tagged `[tiny_agent]`: `info` when the question ended `:ok`, `warn` otherwise. The verbose mode. |
+| `Storytelling::Recorders::JsonLines` | `traces: "log/tiny_agent.jsonl"` | Saves each trace as one line of JSON, `{"recorded_at": ..., "record": trace.to_h}`. With `keep_traces_for: 7`, each save deletes the lines recorded more than 7 days ago. |
+| `Storytelling::Recorders::Memory` | `recorders: [memory]` | Keeps the last 100 traces in memory (`limit:` to change), for the console and tests. |
 
 ```ruby
-memory = TinyAgent::Recorders::Memory.new
+memory = Storytelling::Recorders::Memory.new
 TinyAgent.configure(provider: "anthropic", model: "claude-sonnet-5-5",
   pricing: {input_per_million: 3.0, output_per_million: 15.0},
   log: true, traces: "log/tiny_agent.jsonl", keep_traces_for: 7, recorders: [memory])
@@ -320,7 +321,7 @@ TinyAgent.agent.ask("What is my balance?") # the story is logged and the trace s
 memory.last.cost                            # => 0.004629
 
 # Later, read the saved traces back:
-saved = TinyAgent::Recorders::JsonLines.new("log/tiny_agent.jsonl").traces
+saved = Storytelling::Recorders::JsonLines.new("log/tiny_agent.jsonl", load: TinyAgent::Trace.method(:from_h)).records
 saved.sum(&:cost)
 saved.select { |trace| trace.status != :ok }.each { |trace| puts trace.story }
 ```
@@ -343,7 +344,7 @@ Outside Rails, pass it as `recorders: [TraceRecord]`. In
 the class up.
 
 A recorder that raises does not break the answer: the agent warns
-(`tiny_agent: TraceRecord could not record the trace: ...`) and goes on.
+(`storytelling: TraceRecord could not record a TinyAgent::Trace: ...`) and goes on.
 Retention for your own recorder is yours, for example a job that deletes
 old rows.
 
@@ -673,9 +674,10 @@ Every message in a history is one of three hashes:
 | `Storytelling.publish(subject)` | Hands `subject` to every block listening now. |
 | `Storytelling::Format` | `quote`, `cut`, `seconds`, `number`, `plural`, as module methods or, included, private ones. |
 | `Storytelling::Narrator` | Private `narrate(subject, clock:) { ... }`: runs the work, then `subject.finished(value, at:)` or `subject.failed(error, at:)`, then publishes `subject`. |
-| `Recorders::Memory` | `new(limit: 100)`, `record(trace)`, `traces`, `last`. |
-| `Recorders::Log` | `new(logger = Logger.new($stdout))`, `record(trace)`. |
-| `Recorders::JsonLines` | `new(path, keep_for: nil)`, `record(trace)`, `traces` (oldest first), `path`. |
+| `Storytelling::Recorders.record(subject, to: recorders)` | Hands `subject` to each recorder; one that raises only warns. |
+| `Storytelling::Recorders::Memory` | `new(limit: 100)`, `record(subject)`, `records`, `last`. |
+| `Storytelling::Recorders::Log` | `new(logger = Logger.new($stdout), tag: nil)`, `record(subject)`: writes `subject.story`, at `warn` when `subject.ok?` is false. |
+| `Storytelling::Recorders::JsonLines` | `new(path, keep_for: nil, load: nil)`, `record(subject)` (saves `subject.to_h`), `records` (oldest first, each passed to `load`), `path`. |
 
 ### Tools
 
@@ -710,10 +712,9 @@ Read the files in this order; each builds on the previous ones.
 | `lib/tiny_agent/agent.rb` | The configuration: adapter, tools, limits, and whether questions share a history. Builds a run per question and hands its trace to the recorders. |
 | `lib/tiny_agent/usage.rb`, `pricing.rb` | Tokens that add up, and what they cost. |
 | `lib/tiny_agent/trace.rb` | The record of one question, filled in by the run; saved and read back as a hash. |
-| `lib/storytelling.rb`, `lib/storytelling/` | Telling any steps in plain English: the formatting, and a base class whose subclasses declare their lines. Knows nothing about agents; it would be its own gem. Also `Storytelling.publish` and `listen`, through fiber storage. |
+| `lib/storytelling.rb`, `lib/storytelling/` | Telling any steps in plain English: the formatting, and a base class whose subclasses declare their lines. Knows nothing about agents; it would be its own gem. Also `Storytelling.publish` and `listen`, through fiber storage, `Narrator`, and the recorders: memory, a logger, a JSON Lines file with retention. |
 | `lib/tiny_agent/story.rb` | The trace told in plain English, as declarations on that base. |
 | `lib/tiny_agent/narration.rb` | `TinyAgent.narrate`, built on `Storytelling.listen`. |
-| `lib/tiny_agent/recorders/` | Where traces go: memory, a logger, a JSON Lines file with retention. |
 | `lib/tiny_agent/providers/anthropic.rb` | An adapter: translates the gem's messages to the Anthropic Messages API and back. |
 | `lib/tiny_agent/providers.rb` | A factory that picks an adapter by name, and loads its SDK only when used. |
 | `lib/tiny_agent/configuration.rb`, `railtie.rb` | Wiring for apps, including Rails. |
@@ -824,11 +825,14 @@ the history that shows the change.
 - **Narrate is publish and listen.** The code that asks does not know it is
   heard, as with `ActiveSupport::Notifications`: each run publishes from
   inside its own `narrate`, a block listens. The loop holds the work only;
-  how the story starts and ends is `narrate`'s job. Fiber storage, not a global, holds the listeners, so concurrent
-  requests do not hear each other.
-- **Recorders are duck-typed.** Anything with `record(trace)` works: a
-  class, an object, an Active Record model. The gem's three cover the
-  console, the log and a file; a database is the app's own recorder.
+  how the story starts and ends is `narrate`'s job. Fiber storage, not a
+  global, holds the listeners, so concurrent requests do not hear each
+  other.
+- **Recorders are duck-typed, both ways.** Anything with `record(trace)`
+  works as a recorder: a class, an object, an Active Record model. And the
+  three in `Storytelling` ask little of what they record: `story` and
+  `ok?` for the log, `to_h` for the file. That is why they could move out
+  of tiny_agent: a trace is just one subject they can keep.
 - **Watching never breaks answering.** A recorder that raises only warns.
   A question that raises is still recorded, then raises again.
 - **No price table.** Prices change and differ by model and contract, so
