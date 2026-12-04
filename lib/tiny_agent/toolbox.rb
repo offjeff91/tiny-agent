@@ -1,13 +1,13 @@
 module TinyAgent
   # Holds the tools the model may use and finds them by name.
   class Toolbox
-    # The example tools with fixed values, used when Agent.new gets no toolbox.
+    # Every Tool subclass defined in TinyAgent::Tools, sorted by tool name.
+    # To add a tool, create its file in lib/tiny_agent/tools/; nothing else.
+    # Each one is built with new and no arguments.
     def self.default
-      new([
-        Tools::GetBalance.new,
-        Tools::FindCategory.new,
-        Tools::GetCategoryTotal.new
-      ])
+      classes = Tools.constants.map { |constant| Tools.const_get(constant) }
+      tools = classes.select { |klass| klass.is_a?(Class) && klass < Tool }.map(&:new)
+      new(tools.sort_by(&:name))
     end
 
     def initialize(tools)
