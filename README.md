@@ -2,7 +2,7 @@
 
 A small LLM agent loop in plain Ruby, written to be read.
 
-The whole library is about 870 lines. It is meant for learning how an agent
+The whole library is about 940 lines. It is meant for learning how an agent
 works inside: how the loop decides to keep going, how tool calls travel
 between the model and your code, and where a provider such as Anthropic
 plugs in. Read it in an afternoon, run the tests, change things.
@@ -636,7 +636,9 @@ Every message in a history is one of three hashes:
 | `Trace` | `question`, `history_size`, `status`, `error`, `started_at`, `finished_at`, `steps`, `model_calls`, `tool_runs`, `duration`, `usage`, `cost`, `story`, `to_h`, `Trace.from_h(hash)`. |
 | `Trace::ModelCall` | `duration`, `stop`, `text`, `tool_calls`, `usage`. |
 | `Trace::ToolRun` | `duration`, `name`, `input`, `content`, `error`. |
-| `Story` | `Story.new(trace).to_s`, the plain-English text; `trace.story` is the short way. |
+| `Story` | `Story.new(trace).to_s`, the plain-English text; `trace.story` is the short way. A `Storytelling::Story`. |
+| `Storytelling::Story` | The base for a story of any subject with `steps`: `header { ... }` and `step(StepClass) { \|step\| ... }` declare the lines, `new(subject).to_s` tells them. |
+| `Storytelling::Format` | `quote`, `cut`, `seconds`, `number`, `plural`, as module methods or, included, private ones. |
 | `Recorders::Memory` | `new(limit: 100)`, `record(trace)`, `traces`, `last`. |
 | `Recorders::Log` | `new(logger = Logger.new($stdout))`, `record(trace)`. |
 | `Recorders::JsonLines` | `new(path, keep_for: nil)`, `record(trace)`, `traces` (oldest first), `path`. |
@@ -674,7 +676,8 @@ Read the files in this order; each builds on the previous ones.
 | `lib/tiny_agent/agent.rb` | The configuration: adapter, tools, limits, and whether questions share a history. Builds a run per question and hands its trace to the recorders. |
 | `lib/tiny_agent/usage.rb`, `pricing.rb` | Tokens that add up, and what they cost. |
 | `lib/tiny_agent/trace.rb` | The record of one question, filled in by the run; saved and read back as a hash. |
-| `lib/tiny_agent/story.rb` | The trace told in plain English. |
+| `lib/tiny_agent/storytelling/` | Telling any steps in plain English: the formatting, and a base class whose subclasses declare their lines. Knows nothing about agents. |
+| `lib/tiny_agent/story.rb` | The trace told in plain English, as declarations on that base. |
 | `lib/tiny_agent/recorders/` | Where traces go: memory, a logger, a JSON Lines file with retention. |
 | `lib/tiny_agent/providers/anthropic.rb` | An adapter: translates the gem's messages to the Anthropic Messages API and back. |
 | `lib/tiny_agent/providers.rb` | A factory that picks an adapter by name, and loads its SDK only when used. |
@@ -772,6 +775,13 @@ the history that shows the change.
 - **`Trace` is data, `Story` is words.** The trace holds the facts and
   converts to a hash; the story only reads it. A web page or a different
   format would be another reader of the same trace.
+- **Storytelling is ready to leave.** `Storytelling::Story` lays out any
+  story told in steps; `TinyAgent::Story` only declares what its lines say,
+  with `header` and `step(Trace::ModelCall)`. The declarations are a small
+  bit of metaprogramming: each is a block kept on the class and run inside
+  the story with `instance_exec`, like `before_action` in Rails. A test
+  checks that `storytelling/` uses nothing of the agent, so it can become
+  a gem once a second user needs it.
 - **Recorders are duck-typed.** Anything with `record(trace)` works: a
   class, an object, an Active Record model. The gem's three cover the
   console, the log and a file; a database is the app's own recorder.
