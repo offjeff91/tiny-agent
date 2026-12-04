@@ -185,4 +185,4 @@ end
 
 puts Color.bold("\n#{session.to_s.lines.last}")
 puts Color.dim("Every trace is also saved, for 7 days, in #{traces} " \
-  "(#{TinyAgent::Recorders::JsonLines.new(traces).traces.size} there now).")
+  "(#{Storytelling::Recorders::JsonLines.new(traces).records.size} there now).")

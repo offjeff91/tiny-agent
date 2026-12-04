@@ -1,12 +1,17 @@
 require_relative "storytelling/format"
 require_relative "storytelling/story"
 require_relative "storytelling/narrator"
+require_relative "storytelling/recorders"
+require_relative "storytelling/recorders/memory"
+require_relative "storytelling/recorders/log"
+require_relative "storytelling/recorders/json_lines"
 
 # Telling, in plain English, what was done in steps. It knows nothing about
 # tiny_agent, which uses it, so it can become a gem of its own.
 #
 # Format reads numbers, times and texts; Story is the base for a story of
-# any subject with steps; Narrator wraps the work a story is about. And below: code that did something worth telling
+# any subject with steps; Narrator wraps the work a story is about;
+# Recorders keep finished subjects. And below: code that did something worth telling
 # publishes it, and code that wants to know listens for the length of a block.
 #
 #   heard = Storytelling.listen { checkout(order) }

@@ -25,6 +25,8 @@ module TinyAgent
   #   traces           a file to save every trace in, one JSON line each
   #   keep_traces_for  days to keep saved traces; without it, they are all kept
   #   recorders        more recorders, any objects with record(trace)
+  #
+  # The recorders are Storytelling's (Storytelling::Recorders).
   def self.configure(provider: nil, llm: nil, max_calls: 6, pricing: nil, log: false, logger: nil,
     traces: nil, keep_traces_for: nil, recorders: [], **provider_options)
     if llm
@@ -38,8 +40,8 @@ module TinyAgent
     @max_calls = max_calls
     @pricing = pricing && Pricing.new(**pricing)
     @recorders = recorders.dup
-    @recorders << Recorders::Log.new(logger || Logger.new($stdout)) if log
-    @recorders << Recorders::JsonLines.new(traces, keep_for: keep_traces_for) if traces
+    @recorders << Storytelling::Recorders::Log.new(logger || Logger.new($stdout), tag: "tiny_agent") if log
+    @recorders << Storytelling::Recorders::JsonLines.new(traces, keep_for: keep_traces_for, load: Trace.method(:from_h)) if traces
   end
 
   # The Tools module, or nil when the app has none.

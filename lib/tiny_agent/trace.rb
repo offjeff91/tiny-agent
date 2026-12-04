@@ -52,6 +52,11 @@ module TinyAgent
       finish(:error, at:, error: "#{error.class}: #{error.message}")
     end
 
+    # Whether the question was answered; Storytelling's Log warns when not.
+    def ok?
+      status == :ok
+    end
+
     def model_calls
       steps.grep(ModelCall)
     end

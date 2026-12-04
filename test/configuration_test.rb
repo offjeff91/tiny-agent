@@ -92,7 +92,7 @@ class ConfigurationTest < Minitest::Test
   end
 
   def test_pricing_from_a_hash_reaches_the_traces
-    memory = TinyAgent::Recorders::Memory.new
+    memory = Storytelling::Recorders::Memory.new
     usage = TinyAgent::Usage.new(input_tokens: 1_000, output_tokens: 100)
     TinyAgent.configure(llm: FakeLLM.new(TinyAgent::Response.new(stop: :done, usage:)),
       pricing: {input_per_million: 3.0, output_per_million: 15.0}, recorders: [memory])
@@ -114,7 +114,7 @@ class ConfigurationTest < Minitest::Test
 
     TinyAgent.agent.ask("Hi")
 
-    assert_match(/Question: "Hi"\nAnswer: "Hello"/, output.string)
+    assert_match(/INFO -- : \[tiny_agent\]\nQuestion: "Hi"\nAnswer: "Hello"/, output.string)
   end
 
   def test_log_without_a_logger_writes_to_stdout
@@ -133,7 +133,7 @@ class ConfigurationTest < Minitest::Test
       TinyAgent.agent.ask("First")
       TinyAgent.agent.ask("Second")
 
-      assert_equal ["First", "Second"], TinyAgent::Recorders::JsonLines.new(path).traces.map(&:question)
+      assert_equal ["First", "Second"], Storytelling::Recorders::JsonLines.new(path, load: TinyAgent::Trace.method(:from_h)).records.map(&:question)
     end
   end
 
