@@ -268,8 +268,9 @@ trace.status        # => :ok, the Result's status, or :error if the question rai
 trace.duration      # => 0.602, in seconds
 trace.usage         # => #<data TinyAgent::Usage input_tokens=1283, output_tokens=52>
 trace.cost          # => 0.004629, or nil without pricing
-trace.steps         # => [ModelCall, ToolRun, ModelCall]
-trace.tool_runs     # => [#<data ToolRun name="get_balance", input={}, content="1032.4", ...>]
+trace.steps         # => [Call send_message, Call run_tool, Call send_message], each a Storytelling::Call
+trace.steps[1].value # => #<data TinyAgent::ToolResult tool_call_id="toolu_...", content="1032.4", error=false>
+trace.value         # => the Result the run returned
 trace.to_h          # => a plain hash, ready for JSON (written by storytelling, from the fields and steps)
 TinyAgent::Trace.from_h(hash) # => the trace back, from to_h read with symbol keys
 ```
@@ -666,14 +667,12 @@ Every message in a history is one of three hashes:
 
 | Class | Methods |
 |---|---|
-| `Trace` | A `Storytelling::Chronicle`, which gives `started_at`, `finished_at`, `status`, `error`, `steps`, `duration`, `ok?`, `finished(result, at:)`, `failed(error, at:)`, and `to_h` and `Trace.from_h(hash)` for saving. Its own: `fields :question, history_size: 0, pricing: nil`, `model_calls`, `tool_runs`, `usage`, `cost`, `story`. |
-| `Trace::ModelCall` | `duration`, `stop`, `text`, `tool_calls`, `usage`; `from_call(args:, value:, duration:)`, how a `send_message` becomes one. |
-| `Trace::ToolRun` | `duration`, `name`, `input`, `content`, `error`; `from_call`, how a `run_tool(call)` becomes one. |
+| `Trace` | A `Storytelling::Chronicle`, which gives `started_at`, `finished_at`, `status`, `error`, `steps` (each a `Storytelling::Call`), `value`, `duration`, `ok?`, `story`, `to_h` and `Trace.from_h(hash)`. Its own: `question`, `history_size`, `pricing`, `usage`, `cost`. |
 | `Trace::Pricing` | `input_per_million`, `output_per_million`; `cost(usage)` in dollars. |
-| `Trace::Story` | `Trace::Story.new(trace).to_s`, the plain-English text; `trace.story` is the short way. A `Storytelling::Story`. |
+| `lib/tiny_agent/storytelling.rb` | The script: `trace.story`, the plain-English text, and `trace.total(:usage)`. |
 | `Trace::Narration` | A `Storytelling::Narration` of traces: `traces`, `value`, `duration` and `total` (from the gem), `usage`, `cost`, `to_s`. |
 
-`Storytelling::Narrated`, `Chronicle`, `Story`, `Narrator`, `Narration`, `listen`,
+`Storytelling.tell`, `Narrated`, `Chronicle`, `Story`, `Narrator`, `Narration`, `listen`,
 `publish` and the recorders come from the storytelling gem: see [its README](../storytelling/README.md#api-reference).
 
 ### Tools
@@ -708,8 +707,9 @@ Read the files in this order; each builds on the previous ones.
 | `lib/tiny_agent/result.rb` | Why the loop stopped, as a status the caller can act on. |
 | `lib/tiny_agent/agent.rb` | The configuration: adapter, tools, limits, and whether questions share a history. Builds a run per question and hands its trace to the recorders. |
 | `lib/tiny_agent/usage.rb` | Tokens that add up, as the provider reports them in each `Response`. |
-| `lib/tiny_agent/trace.rb` | The record of one question, filled in by the run, on `Storytelling::Chronicle`. Read the storytelling gem first: it is short. |
-| `lib/tiny_agent/trace/` | The record's parts: `model_call.rb` and `tool_run.rb`, the two kinds of step; `pricing.rb`, what tokens cost; `story.rb`, the trace in plain English; `narration.rb`, `TinyAgent.narrate`. |
+| `lib/tiny_agent/storytelling.rb` | **Everything told, in one script.** Which method of `Run` is the story, which are its steps, what each response, tool result and status reads like. |
+| `lib/tiny_agent/trace.rb` | The record of one question: its fields, tokens and cost, on `Storytelling::Chronicle`. Read the storytelling gem first: it is short. |
+| `lib/tiny_agent/trace/` | `pricing.rb`, what tokens cost; `narration.rb`, `TinyAgent.narrate`. |
 | `lib/tiny_agent/providers/anthropic.rb` | An adapter: translates the gem's messages to the Anthropic Messages API and back. |
 | `lib/tiny_agent/providers.rb` | A factory that picks an adapter by name, and loads its SDK only when used. |
 | `lib/tiny_agent/configuration.rb`, `railtie.rb` | Wiring for apps, including Rails. |
@@ -729,42 +729,55 @@ ask(question)
        │     no  ─▶ still :tool_use ?   yes ─▶ Result :turn_limit
        │                                no  ─▶ record the answer if :done
        │                                       Result.from(response)   :ok, :truncated, :refused, :unexpected_stop
-       └─ Narrated: the trace hears how it ended, then is published
+       └─ the script: the trace hears how it ended, then is published
 ```
 
-The loop itself is a few lines in `Agent::Run#call`, under three
-declarations:
+The loop itself is a few lines in `Agent::Run#call`, with no telling
+in it:
 
 ```ruby
-class Run
-  extend Storytelling::Narrated
-
-  narrates :call, as: Trace, reader: :trace, clock: :clock,
-    with: -> { {question:, history_size:, pricing:} }
-  step :send_message, as: Trace::ModelCall
-  step :run_tool, as: Trace::ToolRun
-
-  def call
+def call
+  response = send_message
+  while expecting_tool?(response) && turns < max_calls
+    add_tool_turn(response, response.tool_calls.map { |call| run_tool(call) })
     response = send_message
-    while expecting_tool?(response) && turns < max_calls
-      add_tool_turn(response, response.tool_calls.map { |call| run_tool(call) })
-      response = send_message
-    end
-    conclude(response)
   end
+  conclude(response)
 end
 ```
 
-The loop has no telling in it, and does not call storytelling at all.
-`Storytelling::Narrated` prepends a module, `Run::Narrated`, that wraps
-the three methods. Calling `call` builds the `Trace` from what `with:`
-gives (the only things code cannot show), runs the loop, then tells the
-trace how it ended: `finished(result, at:)`, or `failed(error, at:)` and
-the error raised again, so the trace sees the failure and the caller still
-gets it. Either way it then publishes the trace. Each `send_message` and
-`run_tool` is timed and becomes a step through
-`ModelCall.from_call(args:, value:, duration:)` and `ToolRun.from_call`.
-`run.trace` is `nil` until `call` starts.
+The telling is in one script, `lib/tiny_agent/storytelling.rb`:
+
+```ruby
+Storytelling.tell TinyAgent::Agent::Run do
+  story :call, as: TinyAgent::Trace, reader: :trace, clock: :clock,
+    with: -> { {question: @question, history_size: @history_size, pricing: @pricing} }
+
+  step :run_tool do |result, took, call|
+    ran = "Ran #{call.name} #{JSON.generate(call.input)} (#{took})"
+    result.error ? "#{ran}. It failed: #{cut(result.content)}" : "#{ran}: #{cut(result.content)}"
+  end
+
+  outcome by: :status,
+    refused: "The model refused to answer.",
+    error: ->(message) { "Failed: #{message}" }
+    # ...
+
+  total :usage, from: :send_message, by: ->(response) { response.usage }, start: TinyAgent::Usage.none
+end
+```
+
+`tell` checks that `call`, `send_message` and `run_tool` exist, then
+wraps them from outside (a prepended module, `Run::Narrated`). Calling
+`call` builds the `Trace` from what `with:` gives, the only things code
+cannot show, runs the loop, then tells the trace how it ended:
+`finished(result, at:)`, or `failed(error, at:)` and the error raised
+again, so the trace sees the failure and the caller still gets it. Either
+way it then publishes the trace. Each `send_message` and `run_tool` is
+timed and kept as a `Storytelling::Call` with its raw value; the script's
+blocks turn them into words only when someone reads `trace.story`, so a
+trace read back from the file tells the same story. `run.trace` is `nil`
+until `call` starts.
 
 The story must end with its value. A `return` inside it would leave before
 the trace hears how it ended, so storytelling raises
@@ -819,20 +832,19 @@ the history that shows the change.
   trade-off: such an agent holds state, so it is one per chat, not one per
   app. It keeps a question only when it ends `:ok`, so the history never
   ends with tool calls that have no results, which the API would reject.
-- **`Trace` is data, `Story` is words.** The trace holds the facts and
-  converts to a hash; the story only reads it. A web page or a different
+- **`Trace` is data, the script is words.** The trace holds the raw
+  facts and converts to a hash; the script only reads it. A web page or a different
   format would be another reader of the same trace.
 - **Storytelling is its own gem.** Telling, listening and recording know
   nothing about agents, so they left. What stays is the agent's vocabulary,
-  in `trace/`: `Trace` adds the question, tokens and cost to the gem's
-  `Chronicle`, and `Trace::Story` only declares what its lines say, with `header` and `step(Trace::ModelCall)`, on the gem's
-  `Storytelling::Story`. The declarations are a small bit of
-  metaprogramming: each is a block kept on the class and run inside the
-  story with `instance_exec`, like `before_action` in Rails.
+  in one script: `Storytelling.tell` names the methods and gives a block
+  or lambda per step and per status. The blocks are kept on the script
+  and run with `instance_exec` when the story is read, like
+  `before_action` in Rails; the wrapping is `Module#prepend` from outside.
 - **Narrate is publish and listen.** The code that asks does not know it is
   heard, as with `ActiveSupport::Notifications`: each run publishes when
-  its story ends, a block listens. The loop holds the work only; `Run`
-  declares which method is the story and which are its steps, and
+  its story ends, a block listens. The loop holds the work only; the
+  script says which method is the story and which are its steps, and
   storytelling does the timing, recording and publishing. Fiber storage, not a
   global, holds the listeners, so concurrent requests do not hear each
   other.
