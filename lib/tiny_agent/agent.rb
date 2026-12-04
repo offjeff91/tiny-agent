@@ -19,25 +19,12 @@ module TinyAgent
         return Result.new(status: :turn_limit, text: "") if turns >= max_turns
         response = send_tool_message(response)
       end
-      finish(response)
+      Result.from(response)
     end
 
     private
 
     attr_reader :client, :max_tokens, :max_turns, :toolbox, :model
-
-    def finish(response)
-      case response.stop_reason
-      when :end_turn then Result.new(status: :ok, text: text_of(response))
-      when :max_tokens then Result.new(status: :truncated, text: text_of(response))
-      when :refusal then Result.new(status: :refused, text: "")
-      else Result.new(status: :unexpected_stop, text: "")
-      end
-    end
-
-    def text_of(response)
-      response.content.select { |block| block.type == :text }.map(&:text).join
-    end
 
     def send_message
       @turns += 1
