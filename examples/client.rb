@@ -145,41 +145,44 @@ end
 real = ARGV.include?("--real")
 model = real ? TinyAgent::Providers.build("anthropic", model: "claude-sonnet-5-5") : PretendModel.new
 traces = File.join(Dir.tmpdir, "tiny_agent_client.jsonl")
-memory = TinyAgent::Recorders::Memory.new
 
 # Example prices, in dollars per million tokens; check your provider's.
 TinyAgent.configure(llm: Narrated.new(model),
   pricing: {input_per_million: 3.0, output_per_million: 15.0},
-  traces:, keep_traces_for: 7, recorders: [memory])
+  traces:, keep_traces_for: 7)
 
 # keep: true makes it a conversation: each question goes with the earlier ones.
 chat = TinyAgent.agent(keep: true)
 
+# narrate hears every question asked inside its block, without the code in
+# the block knowing; its value is what the block returned.
 ask = lambda do |question|
   puts Color.bold("\nYou: #{question}")
-  result = chat.ask(question)
+  narration = TinyAgent.narrate { chat.ask(question) }
+  result = narration.value
   puts Color.green("Agent (#{result.status}): #{result.text}")
   puts Color.dim("\n   The story of this question:")
-  puts memory.last.story.gsub(/^(?=.)/, "   ")
+  puts narration.traces.first.story.gsub(/^(?=.)/, "   ")
 end
 
-if ARGV.include?("--chat")
-  puts "Ask about your balance or spending (rent, groceries, transport). An empty line ends."
-  loop do
-    print "\n> "
-    question = $stdin.gets.to_s.strip
-    break if question.empty?
-    ask.call(question)
-  end
-else
-  ["What is my balance?", "How much did I spend on rent?", "And on groceries?", "What about pets?"].each do |question|
-    ask.call(question)
-    sleep 1
+# The whole session in one more narrate: blocks may nest, each hears its own.
+session = TinyAgent.narrate do
+  if ARGV.include?("--chat")
+    puts "Ask about your balance or spending (rent, groceries, transport). An empty line ends."
+    loop do
+      print "\n> "
+      question = $stdin.gets.to_s.strip
+      break if question.empty?
+      ask.call(question)
+    end
+  else
+    ["What is my balance?", "How much did I spend on rent?", "And on groceries?", "What about pets?"].each do |question|
+      ask.call(question)
+      sleep 1
+    end
   end
 end
 
-done = memory.traces
-puts Color.bold("\nIn total: #{done.size} questions, #{done.sum { |trace| trace.model_calls.size }} model calls, " \
-  "#{format("%.1f", done.sum(&:duration))} s, #{format("$%.4f", done.sum(&:cost))}.")
+puts Color.bold("\n#{session.to_s.lines.last}")
 puts Color.dim("Every trace is also saved, for 7 days, in #{traces} " \
   "(#{TinyAgent::Recorders::JsonLines.new(traces).traces.size} there now).")

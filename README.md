@@ -2,7 +2,7 @@
 
 A small LLM agent loop in plain Ruby, written to be read.
 
-The whole library is about 940 lines. It is meant for learning how an agent
+The whole library is about 1,020 lines. It is meant for learning how an agent
 works inside: how the loop decides to keep going, how tool calls travel
 between the model and your code, and where a provider such as Anthropic
 plugs in. Read it in an afternoon, run the tests, change things.
@@ -270,6 +270,31 @@ trace.tool_runs     # => [#<data ToolRun name="get_balance", input={}, content="
 trace.to_h          # => a plain hash, ready for JSON
 TinyAgent::Trace.from_h(hash) # => the trace back, from to_h read with symbol keys
 ```
+
+### Narrate a block
+
+To see what some code did, wrap it in `TinyAgent.narrate`. Every question
+asked inside the block is heard, whoever asks it, with nothing to configure
+and nothing to change in that code:
+
+```ruby
+narration = TinyAgent.narrate do
+  TinyAgent.agent.ask("What is my balance?")
+  TinyAgent.agent.ask("How much did I spend on rent?")
+end
+
+puts narration     # each question's story, then "In total: 2 questions, 1.9 s, 2,175 tokens, cost $0.0086."
+narration.traces   # the Traces, in order
+narration.cost     # the sum, or nil without pricing
+narration.value    # what the block returned
+```
+
+`ask` publishes each trace with `Storytelling.publish`, and `narrate`
+listens with `Storytelling.listen`, which knows nothing about agents. The
+listeners live in fiber storage, so in a web server each request hears only
+its own questions, and a thread started inside the block is heard too.
+Blocks may nest: each hears what happens inside it. A question that raises
+is heard before the error goes on.
 
 ### Recorders: where traces go
 
@@ -576,7 +601,8 @@ ruby examples/client.rb --chat   # type your own; an empty line ends
 As each question runs, it prints every model call and tool result live,
 then the question's story, then a total of time and cost. Its `Narrated`
 class wraps the model to print those lines: it has `chat(messages:, tools:)`
-too, so the agent cannot tell it from an adapter. `--real` asks Claude
+too, so the agent cannot tell it from an adapter. Each question runs inside
+`TinyAgent.narrate`, and the whole session inside another, for the total. `--real` asks Claude
 instead, with `ANTHROPIC_API_KEY` set; that one costs tokens.
 
 ## API reference
@@ -587,6 +613,7 @@ instead, with `ANTHROPIC_API_KEY` set; that one costs tokens.
 |---|---|
 | `configure(provider:, max_calls: 6, pricing: nil, log: false, logger: nil, traces: nil, keep_traces_for: nil, recorders: [], **provider_options)`, or `llm:` instead of `provider:` and its options | Sets up the gem. See [Configuration](#configuration). |
 | `agent(keep: false)` | A new `Agent` with the configured adapter and the current tools. |
+| `narrate { ... }` | A `Narration` of every question asked in the block. |
 | `tools_module` | The `Tools` module, or `nil` when the app has none. |
 | `TOOLS_MODULE` | `:Tools`, the name of that module. |
 
@@ -638,6 +665,9 @@ Every message in a history is one of three hashes:
 | `Trace::ToolRun` | `duration`, `name`, `input`, `content`, `error`. |
 | `Story` | `Story.new(trace).to_s`, the plain-English text; `trace.story` is the short way. A `Storytelling::Story`. |
 | `Storytelling::Story` | The base for a story of any subject with `steps`: `header { ... }` and `step(StepClass) { \|step\| ... }` declare the lines, `new(subject).to_s` tells them. |
+| `Narration` | `traces`, `value`, `duration`, `usage`, `cost`, `to_s`. |
+| `Storytelling.listen { ... }` | Runs the block; returns everything published while it ran. |
+| `Storytelling.publish(subject)` | Hands `subject` to every block listening now. |
 | `Storytelling::Format` | `quote`, `cut`, `seconds`, `number`, `plural`, as module methods or, included, private ones. |
 | `Recorders::Memory` | `new(limit: 100)`, `record(trace)`, `traces`, `last`. |
 | `Recorders::Log` | `new(logger = Logger.new($stdout))`, `record(trace)`. |
@@ -678,6 +708,7 @@ Read the files in this order; each builds on the previous ones.
 | `lib/tiny_agent/trace.rb` | The record of one question, filled in by the run; saved and read back as a hash. |
 | `lib/tiny_agent/storytelling/` | Telling any steps in plain English: the formatting, and a base class whose subclasses declare their lines. Knows nothing about agents. |
 | `lib/tiny_agent/story.rb` | The trace told in plain English, as declarations on that base. |
+| `lib/tiny_agent/storytelling.rb`, `narration.rb` | Publishing and listening through fiber storage, and `narrate` built on them. |
 | `lib/tiny_agent/recorders/` | Where traces go: memory, a logger, a JSON Lines file with retention. |
 | `lib/tiny_agent/providers/anthropic.rb` | An adapter: translates the gem's messages to the Anthropic Messages API and back. |
 | `lib/tiny_agent/providers.rb` | A factory that picks an adapter by name, and loads its SDK only when used. |
@@ -782,6 +813,10 @@ the history that shows the change.
   the story with `instance_exec`, like `before_action` in Rails. A test
   checks that `storytelling/` uses nothing of the agent, so it can become
   a gem once a second user needs it.
+- **Narrate is publish and listen.** The code that asks does not know it is
+  heard, as with `ActiveSupport::Notifications`: `ask` publishes, a block
+  listens. Fiber storage, not a global, holds the listeners, so concurrent
+  requests do not hear each other.
 - **Recorders are duck-typed.** Anything with `record(trace)` works: a
   class, an object, an Active Record model. The gem's three cover the
   console, the log and a file; a database is the app's own recorder.
