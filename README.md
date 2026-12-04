@@ -21,6 +21,7 @@ plugs in. Read it in an afternoon, run the tests, change things.
 [Rails](#rails) ·
 [The tool generator](#the-tool-generator) ·
 [A Rails app in one file](#a-rails-app-in-one-file) ·
+[Watching it run](#watching-it-run) ·
 [API reference](#api-reference) ·
 [How it works](#how-it-works) ·
 [Running the tests](#running-the-tests) ·
@@ -560,6 +561,23 @@ Rack::MockRequest.new(App).post("/ask", params: {question: "Balance?"}, "HTTP_HO
 
 `HTTP_HOST` is needed because Rails, in development, answers only requests
 for `localhost`; a mock request is for `example.org` by default.
+
+## Watching it run
+
+[`examples/client.rb`](examples/client.rb) is a budget assistant in the
+terminal, with three tools and a pretend model that picks them by the words
+in the question. It needs no key and calls no API.
+
+```
+ruby examples/client.rb          # four questions, one after the other
+ruby examples/client.rb --chat   # type your own; an empty line ends
+```
+
+As each question runs, it prints every model call and tool result live,
+then the question's story, then a total of time and cost. Its `Narrated`
+class wraps the model to print those lines: it has `chat(messages:, tools:)`
+too, so the agent cannot tell it from an adapter. `--real` asks Claude
+instead, with `ANTHROPIC_API_KEY` set; that one costs tokens.
 
 ## API reference
 
