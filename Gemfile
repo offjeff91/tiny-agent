@@ -2,8 +2,10 @@
 
 source "https://rubygems.org"
 
-# gem "rails"
-
 gem "anthropic", "~> 2.17"
 
-gem "standard", "~> 1.57", :group => :development
+group :development do
+  gem "minitest", "~> 5.25"
+  gem "rake", "~> 13.2"
+  gem "standard", "~> 1.57"
+end
