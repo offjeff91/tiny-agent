@@ -1,59 +1,109 @@
-require "minitest/autorun"
-require "tiny_agent"
-require_relative "fake_llm"
-require_relative "test_tools"
+require "test_helper"
 
+# The loop for one question: what it sends, which tools it runs, and when it stops.
 class RunTest < Minitest::Test
-  def run_with(*responses, history: [])
-    @llm = FakeLLM.new(*responses)
-    toolbox = TinyAgent::Toolbox.new([TestTools::Echo.new])
-    TinyAgent::Agent::Run.new("Hi", llm: @llm, toolbox:, max_calls: 6, history:)
+  include MessageHelpers
+
+  def setup
+    @echo = TestTools::Echo.new
+    @toolbox = TinyAgent::Toolbox.new([@echo, TestTools::Boom.new])
   end
 
-  def test_starts_with_the_question_as_a_user_message
+  def run_with(*responses, history: [], max_calls: 6)
+    @llm = FakeLLM.new(*responses)
+    TinyAgent::Agent::Run.new("Hi", llm: @llm, toolbox: @toolbox, max_calls:, history:)
+  end
+
+  # The messages sent on the given model call, counting from 1.
+  def sent_on(call_number)
+    @llm.requests[call_number - 1][:messages]
+  end
+
+  def test_before_call_it_holds_only_the_question
     run = run_with
 
-    assert_equal [{role: :user, text: "Hi"}], run.messages
+    assert_equal [user("Hi")], run.messages
     assert_equal 0, run.turns
+    assert_empty @llm.requests
   end
 
-  def test_a_tool_turn_adds_the_assistant_calls_and_the_tool_results
+  def test_a_text_answer_ends_the_run_after_one_call
+    run = run_with(FakeLLM.text("Hello"))
+
+    assert_equal TinyAgent::Result.new(status: :ok, text: "Hello"), run.call
+    assert_equal 1, run.turns
+    assert_equal [user("Hi"), answer("Hello")], run.messages
+  end
+
+  def test_sends_the_tool_definitions_on_every_call
+    run_with(FakeLLM.tool_use(FakeLLM.call("toolu_1", "echo")), FakeLLM.text("Done")).call
+
+    definitions = [TestTools::Echo.new.definition, TestTools::Boom.new.definition]
+    assert_equal [definitions, definitions], @llm.requests.map { |request| request[:tools] }
+  end
+
+  def test_runs_the_tool_the_model_asks_for_and_sends_back_its_result
     call = FakeLLM.call("toolu_1", "echo", {word: "a"})
     run = run_with(FakeLLM.tool_use(call), FakeLLM.text("Done"))
 
-    result = run.call
-
-    assert_equal :ok, result.status
+    assert_equal "Done", run.call.text
+    assert_equal [{word: "a"}], @echo.inputs
     assert_equal 2, run.turns
     assert_equal [
-      {role: :user, text: "Hi"},
+      user("Hi"),
       {role: :assistant, text: "", tool_calls: [call]},
-      {role: :tool, results: [TinyAgent::ToolResult.new(tool_call_id: "toolu_1", content: "echo a")]},
-      {role: :assistant, text: "Done", tool_calls: []}
-    ], run.messages
+      {role: :tool, results: [tool_result("toolu_1", "echo a")]}
+    ], sent_on(2)
+  end
+
+  def test_answers_every_tool_call_of_one_response_in_one_message
+    run_with(
+      FakeLLM.tool_use(FakeLLM.call("toolu_1", "echo", {word: "a"}), FakeLLM.call("toolu_2", "echo", {word: "b"})),
+      FakeLLM.text("Done")
+    ).call
+
+    assert_equal [:user, :assistant, :tool], sent_on(2).map { |message| message[:role] }
+    assert_equal [tool_result("toolu_1", "echo a"), tool_result("toolu_2", "echo b")], sent_on(2).last[:results]
+  end
+
+  def test_a_tool_that_raises_sends_an_error_result_and_the_run_goes_on
+    result = run_with(FakeLLM.tool_use(FakeLLM.call("toolu_1", "boom")), FakeLLM.text("Sorry")).call
+
+    assert_equal :ok, result.status
+    assert_equal [tool_result("toolu_1", "Error: kaboom", error: true)], sent_on(2).last[:results]
+  end
+
+  def test_an_unknown_tool_sends_an_error_result_and_runs_nothing
+    run_with(FakeLLM.tool_use(FakeLLM.call("toolu_1", "missing")), FakeLLM.text("Sorry")).call
+
+    assert_empty @echo.inputs
+    assert_equal [tool_result("toolu_1", "Error: unknown tool missing", error: true)], sent_on(2).last[:results]
+  end
+
+  def test_stops_with_turn_limit_after_max_calls_without_running_the_last_tools
+    responses = Array.new(3) { |i| FakeLLM.tool_use(FakeLLM.call("toolu_#{i}", "echo")) }
+    run = run_with(*responses, max_calls: 2)
+
+    assert_equal TinyAgent::Result.new(status: :turn_limit, text: ""), run.call
+    assert_equal 2, @llm.requests.size
+    assert_equal 1, @echo.inputs.size
+  end
+
+  def test_a_truncated_response_runs_none_of_its_tools_and_records_nothing
+    tool_call = FakeLLM.call("toolu_1", "echo", {word: "x"})
+    run = run_with(TinyAgent::Response.new(stop: :truncated, text: "Partial", tool_calls: [tool_call]))
+
+    assert_equal TinyAgent::Result.new(status: :truncated, text: "Partial"), run.call
+    assert_empty @echo.inputs
+    assert_equal [user("Hi")], run.messages
   end
 
   def test_starts_after_the_history_without_changing_it
-    history = [{role: :user, text: "Before"}, {role: :assistant, text: "Answer", tool_calls: []}]
-    run = run_with(FakeLLM.text("Done"), history:)
+    history = [user("Before"), answer("Answer")]
 
-    run.call
+    run_with(FakeLLM.text("Done"), history:).call
 
-    assert_equal history + [{role: :user, text: "Hi"}], @llm.requests.first[:messages]
-    assert_equal 2, history.size
-  end
-
-  def test_records_the_final_answer_only_when_done
-    run = run_with(FakeLLM.text("", stop: :refused))
-
-    run.call
-
-    assert_equal [{role: :user, text: "Hi"}], run.messages
-  end
-
-  def test_sends_the_tool_definitions
-    run_with(FakeLLM.text("Done")).call
-
-    assert_equal [TestTools::Echo.new.definition], @llm.requests.first[:tools]
+    assert_equal [user("Before"), answer("Answer"), user("Hi")], sent_on(1)
+    assert_equal [user("Before"), answer("Answer")], history
   end
 end

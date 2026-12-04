@@ -1,5 +1,4 @@
-require "minitest/autorun"
-require "tiny_agent"
+require "test_helper"
 
 class ProvidersTest < Minitest::Test
   # An Anthropic adapter on a machine without the anthropic gem.

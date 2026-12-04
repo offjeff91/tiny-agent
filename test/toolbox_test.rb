@@ -1,7 +1,4 @@
-require "minitest/autorun"
-require "tiny_agent"
-require_relative "fake_llm"
-require_relative "test_tools"
+require "test_helper"
 
 class ToolboxTest < Minitest::Test
   def setup

@@ -1,7 +1,5 @@
-require "minitest/autorun"
-require "tiny_agent"
+require "test_helper"
 require_relative "fake_client"
-require_relative "fake_llm"
 
 class AnthropicProviderTest < Minitest::Test
   def provider_with(*replies)
@@ -17,6 +15,13 @@ class AnthropicProviderTest < Minitest::Test
     assert_equal "test-model", request[:model]
     assert_equal 100, request[:max_tokens]
     assert_equal tools, request[:tools]
+  end
+
+  def test_max_tokens_defaults_to_16_000
+    @sdk = FakeClient.new(FakeClient.text("Hi"))
+    TinyAgent::Providers::Anthropic.new(model: "test-model", client: @sdk).chat(messages: [], tools: [])
+
+    assert_equal 16_000, @sdk.requests.first[:max_tokens]
   end
 
   def test_translates_each_kind_of_message_to_the_messages_api

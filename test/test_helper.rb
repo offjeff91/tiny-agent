@@ -1,0 +1,26 @@
+require "minitest/autorun"
+require "tiny_agent"
+require_relative "fake_llm"
+require_relative "test_tools"
+
+# Builders for the gem's message hashes and tool results, so a test reads
+# like the history it expects.
+module MessageHelpers
+  def user(text) = {role: :user, text:}
+
+  def answer(text) = {role: :assistant, text:, tool_calls: []}
+
+  def tool_result(id, content, error: false) = TinyAgent::ToolResult.new(tool_call_id: id, content:, error:)
+end
+
+# For tests that call TinyAgent.configure or define a Tools module: puts
+# both back after each test, so no test sees another's setup.
+module ResetTinyAgent
+  def teardown
+    super
+    %i[@llm @max_calls].each do |name|
+      TinyAgent.remove_instance_variable(name) if TinyAgent.instance_variable_defined?(name)
+    end
+    Object.send(:remove_const, :Tools) if Object.const_defined?(:Tools)
+  end
+end

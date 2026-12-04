@@ -1,9 +1,6 @@
-require "minitest/autorun"
-require "rails"
+require "rails" # before tiny_agent, which loads its Railtie only when Rails is loaded
 require "tmpdir"
-require "tiny_agent"
-require_relative "../fake_llm"
-require_relative "../test_tools"
+require "test_helper"
 
 class RailtieTest < Minitest::Test
   # Just enough of a Rails application for Railtie.setup.
@@ -34,12 +31,7 @@ class RailtieTest < Minitest::Test
     end
   end
 
-  def teardown
-    %i[@llm @max_calls].each do |name|
-      TinyAgent.remove_instance_variable(name) if TinyAgent.instance_variable_defined?(name)
-    end
-    Object.send(:remove_const, :Tools) if Object.const_defined?(:Tools)
-  end
+  include ResetTinyAgent
 
   def app_with(settings, yml: true)
     root = Dir.mktmpdir

@@ -1,5 +1,4 @@
-require "minitest/autorun"
-require "tiny_agent"
+require "test_helper"
 
 class ResultTest < Minitest::Test
   def from(stop, text)
