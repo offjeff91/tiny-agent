@@ -1,5 +1,12 @@
 # The texts of tiny_agent's stories, read by storytelling.rb, the script
-# with the same name. Each key under outcome: is a Result status. %{text}
+# with the same name. Each key under # The three lines above the steps. A part in [brackets] is left out when a
+# value in it is nil or zero: no history, no time while running, no pricing.
+header:
+  - 'Question: "%{question}"[ (earlier messages: %{history_size})]'
+  - "%{outcome}"
+  - "[Took %{took}; ]model calls: %{calls.send_message}, tool runs: %{calls.run_tool}, tokens: %{chronicle.tokens} (%{chronicle.input_tokens} in, %{chronicle.output_tokens} out)[, cost: $%{chronicle.cost}]."
+
+outcome: is a Result status. %{text}
 # is the Result's text, %{error} the error, %{took} the time.
 outcome:
   ok: 'Answer: "%{text}"'

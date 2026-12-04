@@ -19,7 +19,7 @@ require "storytelling"
 #
 #   Question: "How much did I spend on rent?"
 #   Answer: "You spent 900.00 on rent."
-#   Took 3.5 s, 2 model calls, 1 tool run, 1,100 tokens (1,000 in, 100 out), cost $0.0045.
+#   Took 3.5 s; model calls: 2, tool runs: 1, tokens: 1,100 (1,000 in, 100 out), cost: $0.0045.
 #
 #   1. Asked the model (1.5 s, 800 tokens in, 40 out). It asked to run get_category_total.
 #   2. Ran get_category_total {"category_id":3} (10 ms): 900.0
@@ -37,10 +37,11 @@ Storytelling.tell TinyAgent::Agent::Run do
 
     def tokens = input_tokens + output_tokens
 
-    # In dollars; nil when the app configured no pricing.
+    # In dollars, to a hundredth of a cent; nil when the app configured no
+    # pricing.
     def cost
       return unless pricing
-      (input_tokens * pricing[:input_per_million] + output_tokens * pricing[:output_per_million]) / 1_000_000.0
+      ((input_tokens * pricing[:input_per_million] + output_tokens * pricing[:output_per_million]) / 1_000_000.0).round(4)
     end
   end
 
@@ -80,27 +81,6 @@ Storytelling.tell TinyAgent::Agent::Run do
     end
 
     def nothing_told = "No questions were asked."
-  end
-
-  header { "Question: #{quote(chronicle.question)}#{history_note}" }
-  header { outcome }
-  header { totals }
-
-  helpers do
-    def history_note
-      earlier = chronicle.history_size
-      earlier.zero? ? "" : " (after #{plural(earlier, "earlier message")})"
-    end
-
-    def totals
-      parts = []
-      parts << "Took #{seconds(chronicle.duration)}" if chronicle.duration
-      parts << plural(calls(:send_message).size, "model call")
-      parts << plural(calls(:run_tool).size, "tool run")
-      parts << "#{number(chronicle.tokens)} tokens (#{number(chronicle.input_tokens)} in, #{number(chronicle.output_tokens)} out)"
-      parts << format("cost $%.4f", chronicle.cost) if chronicle.cost
-      "#{parts.join(", ")}."
-    end
   end
 end
 

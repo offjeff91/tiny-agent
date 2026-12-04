@@ -21,7 +21,7 @@ class StoryTest < Minitest::Test
     assert_equal <<~STORY.chomp, trace.story
       Question: "How much did I spend on rent?"
       Answer: "You spent 900.00 on rent."
-      Took 3.5 s, 2 model calls, 1 tool run, 1,100 tokens (1,000 in, 100 out), cost $0.0045.
+      Took 3.5 s; model calls: 2, tool runs: 1, tokens: 1,100 (1,000 in, 100 out), cost: $0.0045.
 
       1. Asked the model (1.5 s, 800 tokens in, 40 out). It asked to run get_category_total.
       2. Ran get_category_total {"category_id":3} (10 ms): 900.0
@@ -42,7 +42,7 @@ class StoryTest < Minitest::Test
   end
 
   def test_mentions_the_earlier_messages_of_a_conversation
-    assert_equal %(Question: "How much did I spend on rent?" (after 2 earlier messages)), trace(history_size: 2).story.lines.first.chomp
+    assert_equal %(Question: "How much did I spend on rent?" (earlier messages: 2)), trace(history_size: 2).story.lines.first.chomp
   end
 
   def test_tells_each_way_a_question_can_end

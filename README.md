@@ -262,7 +262,7 @@ puts run.trace.story
 ```
 Question: "What is my balance?"
 Answer: "Your balance is 1,032.40."
-Took 602 ms, 2 model calls, 1 tool run, 1,335 tokens (1,283 in, 52 out), cost $0.0046.
+Took 602 ms; model calls: 2, tool runs: 1, tokens: 1,335 (1,283 in, 52 out), cost: $0.0046.
 
 1. Asked the model (301 ms, 620 tokens in, 30 out). It asked to run get_balance.
 2. Ran get_balance {} (0 ms): 1032.4
@@ -786,7 +786,8 @@ Storytelling.tell TinyAgent::Agent::Run do
 end
 ```
 
-The sentences for each way a question ends, and for each model call by
+The three header lines, the sentences for each way a question ends, and
+for each model call by
 why the model stopped (`step :send_message, by: :stop`), and for each
 tool run, by whether it failed (`step :run_tool, by: :error`), live in
 `lib/tiny_agent/storytelling.en.yml`, found by its name next to the
