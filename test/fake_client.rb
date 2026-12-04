@@ -1,0 +1,39 @@
+# Stands in for Anthropic::Client. It answers messages.create with the
+# responses of a script, in order, and records every request it receives.
+class FakeClient
+  Response = Struct.new(:stop_reason, :content)
+  TextBlock = Struct.new(:type, :text)
+  ToolUseBlock = Struct.new(:type, :id, :name, :input)
+
+  class ScriptExhausted < StandardError; end
+
+  attr_reader :requests
+
+  def initialize(*responses)
+    @responses = responses
+    @requests = []
+  end
+
+  # The agent calls client.messages.create, so messages returns the fake itself.
+  def messages
+    self
+  end
+
+  def create(**request)
+    # The agent keeps appending to the same array, so store a copy of it.
+    @requests << request.merge(messages: request[:messages].dup)
+    @responses.shift or raise ScriptExhausted, "no scripted response for call #{@requests.size}"
+  end
+
+  def self.text(text, stop_reason: :end_turn)
+    Response.new(stop_reason, [TextBlock.new(:text, text)])
+  end
+
+  def self.tool_use(*calls)
+    Response.new(:tool_use, calls)
+  end
+
+  def self.call(id, name, input = {})
+    ToolUseBlock.new(:tool_use, id, name, input)
+  end
+end
