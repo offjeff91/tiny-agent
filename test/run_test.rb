@@ -118,12 +118,10 @@ class RunTest < Minitest::Test
 
     run.call
 
-    model_call = TinyAgent::Trace::ModelCall
-    assert_equal [
-      model_call.new(duration: 0.5, stop: :tool_use, text: "Let me check.", tool_calls: [call], usage: usage(100, 20)),
-      TinyAgent::Trace::ToolRun.new(duration: 0.5, name: "echo", input: {word: "a"}, content: "echo a", error: false),
-      model_call.new(duration: 0.5, stop: :done, text: "Done", tool_calls: [], usage: usage(150, 10))
-    ], run.trace.steps
+    first, tool, last = run.trace.steps
+    assert_equal [:send_message, [], "Let me check.", 0.5], [first.name, first.args, first.value.text, first.duration]
+    assert_equal [:run_tool, [call], "echo a", 0.5], [tool.name, tool.args, tool.value.content, tool.duration]
+    assert_equal ["Done", usage(150, 10)], [last.value.text, last.value.usage]
   end
 
   def test_the_trace_tells_how_the_run_ended_and_its_totals

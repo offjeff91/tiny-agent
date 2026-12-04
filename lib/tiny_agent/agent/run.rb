@@ -11,25 +11,14 @@ module TinyAgent
     # history is the messages of earlier questions, when the agent is a
     # conversation; the run copies it, so it never changes the caller's array.
     #
-    # The run declares its story and storytelling keeps it (see
-    # Storytelling::Narrated): call is the story, recorded in a Trace built
-    # when it starts; each send_message and run_tool is a step, timed and
-    # turned into a ModelCall or ToolRun. The trace hears how the run ended,
-    # even when the model call raises, and is published for any
-    # TinyAgent.narrate block around it. The run only gives what code cannot
-    # show: the question, the history size and the pricing. clock is for
-    # tests: anything with call returning the current Time.
+    # The run has no telling in it. lib/tiny_agent/storytelling.rb, the
+    # script, tells storytelling that call is the story and send_message and
+    # run_tool its steps; from there each run fills a Trace, readable as
+    # trace once call has started. clock is for tests: anything with call
+    # returning the current Time.
     class Run
-      extend Storytelling::Narrated
-
-      narrates :call, as: Trace, reader: :trace, clock: :clock,
-        with: -> { {question:, history_size:, pricing:} }
-      step :send_message, as: Trace::ModelCall
-      step :run_tool, as: Trace::ToolRun
-
       # The history of this question (with the model's final answer once it
-      # is done) and the number of model calls. trace, the record of the
-      # run, is there once call has started.
+      # is done) and the number of model calls.
       attr_reader :messages, :turns
 
       def initialize(question, llm:, toolbox:, max_calls:, history: [], pricing: nil, clock: -> { Time.now })
@@ -55,7 +44,7 @@ module TinyAgent
 
       private
 
-      attr_reader :llm, :toolbox, :max_calls, :clock, :question, :history_size, :pricing
+      attr_reader :llm, :toolbox, :max_calls, :clock
 
       def send_message
         @turns += 1

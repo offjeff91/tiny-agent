@@ -17,11 +17,11 @@ class TraceTest < Minitest::Test
     trace
   end
 
-  def test_sorts_its_steps_into_model_calls_and_tool_runs
+  def test_keeps_each_call_with_its_raw_value
     trace = finished_trace
 
-    assert_equal 2, trace.model_calls.size
-    assert_equal ["get_category_total"], trace.tool_runs.map(&:name)
+    assert_equal [:send_message, :run_tool, :send_message], trace.steps.map(&:name)
+    assert_equal "900.00", trace.steps.last.value.text
   end
 
   def test_totals_the_duration_usage_and_cost

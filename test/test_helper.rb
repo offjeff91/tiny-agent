@@ -14,9 +14,9 @@ module MessageHelpers
   def tool_result(id, content, error: false) = TinyAgent::ToolResult.new(tool_call_id: id, content:, error:)
 
   # Steps as a Run's send_message and run_tool record them.
-  def model_call(response, duration:) = TinyAgent::Trace::ModelCall.from_call(args: [], value: response, duration:)
+  def model_call(response, duration:) = Storytelling::Call.new(name: :send_message, args: [], value: response, duration:)
 
-  def tool_run(call, result, duration:) = TinyAgent::Trace::ToolRun.from_call(args: [call], value: result, duration:)
+  def tool_run(call, result, duration:) = Storytelling::Call.new(name: :run_tool, args: [call], value: result, duration:)
 end
 
 # For tests that call TinyAgent.configure or define a Tools module: puts
