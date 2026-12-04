@@ -757,49 +757,50 @@ def call
 end
 ```
 
-The telling is in one script, `lib/tiny_agent/storytelling.rb`:
+The telling is in one script, `lib/tiny_agent/storytelling.rb`, and its
+words in `lib/tiny_agent/storytelling.en.yml`, found by its name next to
+it, like a Rails locale. The two are laid out alike: each line of the
+script is a key of the texts file.
 
 ```ruby
 Storytelling.tell TinyAgent::Agent::Run do
-  story_for :call do                  # run.story
-    keep :question, :history_size      # copied into each story from the run's @question and @history_size
-    header                             # call.header: the lines above the steps
-    outcome by: :status                # call.outcome: its end, by the Result's status
+  story_for :call do                  # call:            run.story
+    keep :question, :history_size     #                  copied from @question, @history_size
+    header                            #   header:        the lines above the steps
+    ending by: :status                #   ending by status:   how it ended
 
-    tell :stop, from: :send_message    # each model call, told by why the model stopped
-    tell :error, from: :run_tool       # each tool run, by whether it failed
+    step :send_message, by: :stop     #   send_message:  by stop:
+    step :run_tool, by: :error        #   run_tool:      by error:
 
-    tell { total_of send_message: :usage } # usage: every model call's tokens, added up
+    total_of send_message: :usage     #                  usage: every model call's tokens
   end
 
-  narration on: TinyAgent              # narration: TinyAgent.narrate { }
+  narration on: TinyAgent             # narration:       TinyAgent.narrate { }
 end
 ```
 
-Each line of the script is a key of the texts file: `story_for :call` is
-`call:`, `header` is `call.header:`, `outcome by: :status` is
-`call.outcome:`, `tell :stop, from: :send_message` is `send_message.stop:`,
-`narration on: TinyAgent` is `narration:` and defines `TinyAgent.narrate { }`.
-`keep` and `total_of` have no key: they are values the texts use.
-
-The words live in `lib/tiny_agent/storytelling.en.yml`, found by its name
-next to the script, like a Rails locale, and laid out like the script: a
-section per method, then the member each text is chosen by.
-
 ```yaml
-call:              # story_for :call
-  header: [...]    #   header: the three lines above the steps
-  outcome:         #   outcome by: :status
+call:
+  header: [...]                 # %{ending} in it is the line picked below
+  ending by status:
     ok: 'Answer: "%{text}"'
-send_message:      # tell :stop, from: :send_message
-  stop:
-    done: 'Asked the model (%{took}, ...). It answered: "%{text}"'
-run_tool:          # tell :error, from: :run_tool
-  error:
-    "true": "Ran %{args.name} %{args.input} (%{took}). It failed: %{content}"
-narration:         # narration on: TinyAgent
-  summary: "In total: ..."
+  send_message:
+    by stop:
+      done: 'Asked the model (%{took}, ...). It answered: "%{text}"'
+  run_tool:
+    by error:
+      "true": "Ran %{args.name} %{args.input} (%{took}). It failed: %{content}"
+narration:
+  last line: "In total: ..."
+  when none: "No questions were asked."
 ```
+
+The texts file has four kinds of key: a method's name (`call`, and its
+steps inside it), `by <field>` (the member of the method's value that
+picks the line), a value (`ok`, `done`, `"true"`; `other` for the rest),
+and storytelling's words for when a line is told (`header`, `ending`,
+`last line`, `when none`). `keep` and `total_of` have no key: they are
+values the texts use.
 
 Each `%{...}` is filled from what that method returned (the `Result`, the
 `Response`, the `ToolResult`), plus `%{took}`, `%{error}` and `%{args}`.

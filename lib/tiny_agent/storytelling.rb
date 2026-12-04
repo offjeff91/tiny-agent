@@ -4,12 +4,12 @@ Storytelling.tell TinyAgent::Agent::Run do
   story_for :call do
     keep :question, :history_size
     header
-    outcome by: :status
+    ending by: :status
 
-    tell :stop, from: :send_message
-    tell :error, from: :run_tool
+    step :send_message, by: :stop
+    step :run_tool, by: :error
 
-    tell { total_of send_message: :usage }
+    total_of send_message: :usage
   end
 
   narration on: TinyAgent
