@@ -13,5 +13,5 @@ require_relative "tiny_agent/missing_tool"
 Dir[File.join(__dir__, "tiny_agent", "tools", "*.rb")].sort.each { |file| require file }
 require_relative "tiny_agent/toolbox"
 require_relative "tiny_agent/result"
-require_relative "tiny_agent/conversation"
 require_relative "tiny_agent/agent"
+require_relative "tiny_agent/agent/run"
