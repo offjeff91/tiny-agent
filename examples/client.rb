@@ -165,7 +165,7 @@ ask = lambda do |question|
   result = narration.value
   puts Color.green("Agent (#{result.status}): #{result.text}")
   puts Color.dim("\n   The story of this question:")
-  puts narration.traces.first.story.gsub(/^(?=.)/, "   ")
+  puts narration.subjects.first.story.gsub(/^(?=.)/, "   ")
 end
 
 # The whole session in one more narrate: blocks may nest, each hears its own.

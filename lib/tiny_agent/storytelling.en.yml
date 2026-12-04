@@ -31,3 +31,8 @@ steps:
   run_tool:
     "false": "Ran %{args.name} %{args.input} (%{took}): %{content}"
     "true": "Ran %{args.name} %{args.input} (%{took}). It failed: %{content}"
+
+# TinyAgent.narrate { ... }: after every question's story, the totals.
+narration:
+  summary: "In total: questions: %{count}, %{took}, tokens: %{total.tokens}[, cost: $%{total.cost}]."
+  nothing: "No questions were asked."

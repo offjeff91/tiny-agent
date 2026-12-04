@@ -303,9 +303,9 @@ narration = TinyAgent.narrate do
   TinyAgent.agent.ask("How much did I spend on rent?")
 end
 
-puts narration     # each question's story, then "In total: 2 questions, 1.9 s, 2,175 tokens, cost $0.0086."
-narration.traces   # the Traces, in order
-narration.cost     # the sum, or nil without pricing
+puts narration     # each question's story, then "In total: questions: 2, 1.9 s, tokens: 2,175, cost: $0.0086."
+narration.subjects         # the Traces, in order
+narration.total(:cost)     # the sum, or nil without pricing
 narration.value    # what the block returned
 ```
 
@@ -642,7 +642,7 @@ instead, with `ANTHROPIC_API_KEY` set; that one costs tokens.
 |---|---|
 | `configure(provider:, max_calls: 6, **provider_options)`, or `llm:` instead of `provider:` and its options | Sets up the gem. See [Configuration](#configuration). |
 | `agent(keep: false)` | A new `Agent` with the configured adapter and the current tools. |
-| `narrate { ... }` | A `Trace::Narration` of every question asked in the block: `traces`, `value`, `duration`, `tokens`, `cost`, `to_s`. Made by the script, after `require "tiny_agent/storytelling"`. |
+| `narrate { ... }` | A `Trace::Narration` of every question asked in the block: `subjects` (the traces), `value`, `duration`, `total(:tokens)`, `total(:cost)`, `to_s`. Made by the script, after `require "tiny_agent/storytelling"`. |
 | `Telling.configure(pricing: nil, log: false, logger: nil, traces: nil, keep_traces_for: nil, recorders: [])` | How questions are priced, logged and saved; in the script. `Telling.pricing`, `Telling.recorders`, `Telling.reset`. |
 | `tools_module` | The `Tools` module, or `nil` when the app has none. |
 | `TOOLS_MODULE` | `:Tools`, the name of that module. |
@@ -691,7 +691,7 @@ Every message in a history is one of three hashes:
 |---|---|
 | `Trace` | A `Storytelling::Chronicle`, which gives `started_at`, `finished_at`, `status`, `error`, `steps` (each a `Storytelling::Call`), `value`, `duration`, `ok?`, `story`, `to_h` and `Trace.from_h(hash)`. Made by the script, with `question`, `history_size`, `pricing` (a hash), `input_tokens`, `output_tokens`, `tokens`, `cost`. |
 | `lib/tiny_agent/storytelling.rb` | The script, the only file that knows storytelling: it makes `Trace` and `Trace::Narration`, tells `trace.story`, and records each trace. |
-| `Trace::Narration` | A `Storytelling::Narration` of traces, made by the script: `traces`, `value`, `duration`, `tokens`, `cost`, `to_s`. |
+| `Trace::Narration` | A `Storytelling::Narration` of traces, made by the script: `subjects`, `value`, `duration`, `total(name)`, `to_s`; its summary is in `storytelling.en.yml`. |
 
 `Storytelling.tell`, `Narrated`, `Chronicle`, `Story`, `Narrator`, `Narration`, `listen`,
 `publish` and the recorders come from the storytelling gem: see [its README](../storytelling/README.md#api-reference).

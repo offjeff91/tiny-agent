@@ -20,9 +20,9 @@ class NarrationTest < Minitest::Test
       TinyAgent.agent.ask("Rent?")
     end
 
-    assert_equal ["Balance?", "Rent?"], narration.traces.map(&:question)
-    assert_equal 1_650, narration.tokens
-    assert_in_delta 0.00675, narration.cost
+    assert_equal ["Balance?", "Rent?"], narration.subjects.map(&:question)
+    assert_equal 1_650, narration.total(:tokens)
+    assert_in_delta 0.0068, narration.total(:cost)
   end
 
   def test_keeps_what_the_block_returned
@@ -44,7 +44,7 @@ class NarrationTest < Minitest::Test
     stories = text.split("\n\n")
     assert_match(/\AQuestion: "First\?"/, stories[0])
     assert_match(/\AQuestion: "Second\?"/, stories[2])
-    assert_match(/\AIn total: 2 questions, \d+ ms, 1,650 tokens, cost \$0\.0068\.\z/, stories.last)
+    assert_match(/\AIn total: questions: 2, \d+ ms, tokens: 1,650, cost: \$0\.0068\.\z/, stories.last)
   end
 
   def test_without_pricing_there_is_no_cost
@@ -52,7 +52,7 @@ class NarrationTest < Minitest::Test
 
     narration = TinyAgent.narrate { TinyAgent.agent.ask("Hi") }
 
-    assert_nil narration.cost
+    assert_nil narration.total(:cost)
     refute_match(/cost/, narration.to_s)
   end
 

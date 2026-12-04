@@ -63,25 +63,8 @@ Storytelling.tell TinyAgent::Agent::Run do
   total :output_tokens, from: :send_message, by: ->(response) { response.usage.output_tokens }
 
   # TinyAgent.narrate { ... }: every question asked in the block, told,
-  # then the totals.
-  narration on: TinyAgent do
-    def traces = subjects
-
-    def tokens = total(:tokens) || 0
-
-    # nil when no question had pricing.
-    def cost = total(:cost)
-
-    private
-
-    def summary
-      parts = ["In total: #{plural(traces.size, "question")}", seconds(duration), "#{number(tokens)} tokens"]
-      parts << format("cost $%.4f", cost) if cost
-      "#{parts.join(", ")}."
-    end
-
-    def nothing_told = "No questions were asked."
-  end
+  # then the totals, from narration: in storytelling.en.yml.
+  narration on: TinyAgent
 end
 
 module TinyAgent
