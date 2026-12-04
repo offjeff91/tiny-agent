@@ -60,13 +60,9 @@ module TinyAgent
       {question: hash[:question], history_size: hash[:history_size], pricing: hash[:pricing] && Pricing.new(**hash[:pricing])}
     end
 
+    # A step back from its hash, by the type its to_h wrote.
     def self.step_from_h(step)
-      if step[:type] == "model_call"
-        ModelCall.new(duration: step[:duration], stop: step[:stop].to_sym, text: step[:text],
-          tool_calls: step[:tool_calls].map { |call| ToolCall.new(**call) }, usage: Usage.new(**step[:usage]))
-      else
-        ToolRun.new(duration: step[:duration], name: step[:name], input: step[:input], content: step[:content], error: step[:error])
-      end
+      {"model_call" => ModelCall, "tool_run" => ToolRun}.fetch(step[:type]).from_h(step)
     end
     private_class_method :fields_from_h, :step_from_h
 
@@ -75,16 +71,6 @@ module TinyAgent
     # The run's status is its Result's.
     def status_of(result)
       result.status
-    end
-
-    def step_to_h(step)
-      case step
-      in ModelCall
-        {type: "model_call", duration: step.duration, stop: step.stop.to_s, text: step.text,
-         tool_calls: step.tool_calls.map(&:to_h), usage: step.usage.to_h}
-      in ToolRun
-        {type: "tool_run", **step.to_h}
-      end
     end
   end
 end
