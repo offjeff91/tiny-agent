@@ -57,14 +57,42 @@ class ToolGeneratorTest < Rails::Generators::TestCase
 
   def test_asks_in_the_terminal_for_what_options_did_not_give
     self.generator_class = ScriptedToolGenerator
-    ScriptedToolGenerator.answers = ["Find a category id by name.", "y", "name", "string", "y", "n"]
+    ScriptedToolGenerator.answers = ["Find a category id by name.", "y", "name", "string", "Category name, like rent", "y", "n"]
 
     run_generator %w[find_category]
 
     assert_file "app/models/tools/find_category.rb" do |source|
       assert_match %("Find a category id by name."), source
-      assert_match %({type: "object", properties: {name: {type: "string"}}, required: ["name"]}), source
+      assert_match %({type: "object", properties: {name: {type: "string", description: "Category name, like rent"}}, required: ["name"]}), source
     end
+  end
+
+  def test_params_take_a_description_after_the_required_flag
+    run_generator ["get_category_total", "--description", "Total.", "--params",
+      "category_id:integer:required:Id from find_category: a number", "note:string::Free text", "limit:integer"]
+
+    assert_file "app/models/tools/get_category_total.rb" do |source|
+      assert_match %({type: "object", properties: {) +
+        %(category_id: {type: "integer", description: "Id from find_category: a number"}, ) +
+        %(note: {type: "string", description: "Free text"}, ) +
+        %(limit: {type: "integer"}}, required: ["category_id"]}), source
+    end
+  end
+
+  def test_an_empty_parameter_description_in_the_terminal_leaves_it_out
+    self.generator_class = ScriptedToolGenerator
+    ScriptedToolGenerator.answers = ["Balance.", "y", "currency", "string", "", "n", "n"]
+
+    run_generator %w[get_balance]
+
+    assert_file "app/models/tools/get_balance.rb", /properties: \{currency: \{type: "string"\}\}\}/
+  end
+
+  def test_rejects_a_third_part_other_than_required
+    errors = capture(:stderr) { run_generator %w[get_balance --description Balance. --params id:integer:requird] }
+
+    assert_match(/must be required or empty, not "requird"/, errors)
+    assert_no_file "app/models/tools/get_balance.rb"
   end
 
   def test_an_empty_or_missing_answer_gives_the_placeholder_description
