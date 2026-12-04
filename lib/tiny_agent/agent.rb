@@ -39,14 +39,8 @@ module TinyAgent
     def send_tool_message(response)
       calls = response.content.select { |block| block.type == :tool_use }
       messages << {role: "assistant", content: response.content}
-      messages << {role: "user", content: calls.map { |call| tool_result(call) }}
+      messages << {role: "user", content: calls.map { |call| toolbox.result_for(call) }}
       send_message
-    end
-
-    def tool_result(call)
-      {type: "tool_result", tool_use_id: call.id, content: toolbox.call(call.name, call.input).to_s}
-    rescue => e
-      {type: "tool_result", tool_use_id: call.id, content: "Error: #{e.message}", is_error: true}
     end
 
     def expecting_tool?(response)

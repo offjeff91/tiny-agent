@@ -14,5 +14,13 @@ module TinyAgent
       tool = @tools[name] or raise UnknownTool, "unknown tool #{name}"
       tool.handler.call(input)
     end
+
+    # Answers one tool_use block from the model with a tool_result block.
+    # A tool that fails, or does not exist, becomes an error result the model can read.
+    def result_for(tool_use)
+      {type: "tool_result", tool_use_id: tool_use.id, content: call(tool_use.name, tool_use.input).to_s}
+    rescue => e
+      {type: "tool_result", tool_use_id: tool_use.id, content: "Error: #{e.message}", is_error: true}
+    end
   end
 end
