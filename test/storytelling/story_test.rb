@@ -45,7 +45,7 @@ class StorytellingStoryTest < Minitest::Test
   end
 
   def test_it_uses_nothing_of_tiny_agent_outside_storytelling
-    source = Dir[File.expand_path("../../lib/tiny_agent/storytelling/*.rb", __dir__)].map { |file| File.read(file) }.join
+    source = Dir[File.expand_path("../../lib/tiny_agent/storytelling{.rb,/*.rb}", __dir__)].map { |file| File.read(file) }.join
 
     refute_match(/TinyAgent::(?!Storytelling)/, source)
     refute_match(/\b(Trace|Agent|Usage|Pricing|Response)\b/, source)
