@@ -32,6 +32,7 @@ Read the files in this order; each builds on the previous ones.
 | `lib/tiny_agent/agent/run.rb` | **The loop.** One run per question: call the model, run tools, record history, repeat. |
 | `lib/tiny_agent/result.rb` | Why the loop stopped, as a status the caller can act on. |
 | `lib/tiny_agent/agent.rb` | The configuration: adapter, tools, limits. Starts a run per question. |
+| `lib/tiny_agent/agent/conversation.rb` | A chat session: several questions that share one history. |
 | `lib/tiny_agent/providers/anthropic.rb` | An adapter: translates the gem's messages to the Anthropic Messages API and back. |
 | `lib/tiny_agent/providers.rb` | A factory that picks an adapter by name, and loads its SDK only when used. |
 | `lib/tiny_agent/configuration.rb`, `railtie.rb` | Wiring for apps, including Rails. |
@@ -105,6 +106,10 @@ the history that shows the change.
   `TinyAgent.configure`, when the app starts.
 - **A new `Run` per question.** State of one question (history, call count)
   lives in the run, not in the agent, so one agent can serve many questions.
+- **A conversation only carries history.** `Agent::Conversation` hands each
+  `Run` the earlier messages and keeps the new ones. It keeps them only when
+  the question ends `:ok`, so the history never ends with tool calls that
+  have no results, which the API would reject.
 - **Testable without the network.** `FakeLLM` is a scripted adapter; every
   test of the loop runs against it.
 
@@ -142,6 +147,30 @@ Every `TinyAgent::Tool` subclass in the top-level `Tools` module is
 offered to the model, sorted by class name. `TinyAgent.agent` returns a new
 agent each time, sharing the adapter built by `configure`. Inspect the last
 question with `agent.messages` and `agent.turns`.
+
+#### Conversations
+
+`agent.ask` starts from nothing, so each question is on its own. For a chat,
+where a question builds on the previous ones, start a conversation:
+
+```ruby
+chat = TinyAgent.conversation
+chat.ask("How much did I spend on rent?").text # => "900.00"
+chat.ask("And on groceries?").text             # => "132.40"
+chat.messages # the questions, tool turns and answers so far
+```
+
+How the pieces compare to a chat app:
+
+| In a chat app | In tiny_agent |
+|---|---|
+| The app and its connection, set up once | The adapter built by `TinyAgent.configure` |
+| A session | `TinyAgent.conversation` (an `Agent::Conversation`) |
+| One message and its answer | `conversation.ask`, which runs one `Agent::Run` |
+| The model calling tools until it answers | The loop in `Run#call` |
+
+A question that does not end `:ok` (truncated, refused, turn limit) is left
+out of the history: the next question goes on from the last good answer.
 
 #### The API key
 
@@ -272,6 +301,8 @@ Ways to learn more by changing the code:
 3. Ask for confirmation before running a tool marked as dangerous.
 4. Stream the answer: what would `Run` and the adapter need to share?
 5. Save each `Run` for auditing. What would you store, and where?
+6. Keep a conversation across HTTP requests in Rails. `messages` holds
+   `ToolCall` and `ToolResult` objects: how would you store and rebuild them?
 
 ## Requirements
 
