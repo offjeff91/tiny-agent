@@ -761,7 +761,7 @@ The telling is in one script, `lib/tiny_agent/storytelling.rb`:
 
 ```ruby
 Storytelling.tell TinyAgent::Agent::Run do
-  fields question: -> { @messages.last[:text] }, history_size: -> { @messages.size - 1 }
+  fields :question, history_size: 0
 
   tell_story_of :call, say: :status do # run.story; its end told by the Result's status
     say :stop, from: :send_message      # each model call, told by why the model stopped
@@ -786,7 +786,7 @@ script, like a Rails locale: `ok: 'Answer: "%{text}"'`, filled with the
 `tell` checks that `call`, `send_message` and `run_tool` exist, then
 wraps them from outside (a prepended module, `Run::Narrated`). Calling
 `call` starts a record behind the story (a hidden `Run::Told`) with the
-fields' lambdas read inside the run, runs the loop, then notes how it
+fields read from the run's `@question` and `@history_size`, runs the loop, then notes how it
 ended: its value, or the error, raised again so the caller still gets it.
 Either way it then publishes it. Each `send_message` and `run_tool` is
 timed and kept with its raw value; the YAML turns them into words only

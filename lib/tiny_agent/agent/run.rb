@@ -26,6 +26,8 @@ module TinyAgent
         @toolbox = toolbox
         @max_calls = max_calls
         @clock = clock
+        @question = question
+        @history_size = history.size
         @messages = history + [{role: :user, text: question}]
         @turns = 0
       end
