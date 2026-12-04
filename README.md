@@ -77,7 +77,7 @@ TinyAgent.configure(
 | `model` | none, required | the Anthropic adapter | The model id sent with every request. |
 | `max_tokens` | `16_000` | the Anthropic adapter | The most tokens one reply may use. A reply that hits it ends the question as `:truncated`. |
 | `max_calls` | `6` | `Agent::Run` | The most model calls for one question. A question that needs more ends as `:turn_limit`. |
-| `llm` | none | `TinyAgent.configure` | An adapter already built, used instead of `provider`. Meant for tests. With it, the provider keys are not used. |
+| `llm` | none | `TinyAgent.configure` | An adapter already built, used instead of `provider`. Meant for tests. Only `max_calls` may go with it. |
 
 `configure` keeps `max_calls` for itself and passes every other key to the
 adapter, so a key the adapter does not take, such as a typo, raises an
@@ -94,6 +94,7 @@ not start, rather than failing on its first question.
 | `TinyAgent::Providers::MissingDependency` | The `anthropic` gem is not in the Gemfile | `add gem "anthropic" to your Gemfile to use provider "anthropic"` |
 | `TinyAgent::Providers::UnknownProvider` | `provider` is missing or not `anthropic` | `unknown provider "openai"; available: anthropic` |
 | `ArgumentError` | A key no one takes, or `model` missing | `unknown keyword: :temprature`, `missing keyword: :model` |
+| `ArgumentError` | `llm:` together with `provider` or its settings | `llm: replaces the provider settings; remove provider, model` |
 
 And one later: `TinyAgent.agent` or `TinyAgent.conversation` before
 `configure` raises `TinyAgent::NotConfigured` (`call TinyAgent.configure first`).

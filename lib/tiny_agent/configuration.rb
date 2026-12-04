@@ -14,8 +14,14 @@ module TinyAgent
   # provider picks the adapter; every key the gem does not know (model,
   # max_tokens, api_key) goes to that adapter, which rejects the ones it
   # does not take. Instead of provider, llm: takes an adapter already built,
-  # such as a fake one in tests.
+  # such as a fake one in tests; provider settings next to it would be
+  # ignored, so they raise instead.
   def self.configure(provider: nil, llm: nil, max_calls: 6, **provider_options)
+    if llm
+      ignored = provider_options.keys
+      ignored.unshift(:provider) if provider
+      raise ArgumentError, "llm: replaces the provider settings; remove #{ignored.join(", ")}" if ignored.any?
+    end
     @llm = llm || Providers.build(provider, **provider_options)
     @max_calls = max_calls
   end

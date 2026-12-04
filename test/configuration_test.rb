@@ -82,4 +82,18 @@ class ConfigurationTest < Minitest::Test
   def test_conversation_before_configure_raises
     assert_raises(TinyAgent::NotConfigured) { TinyAgent.conversation }
   end
+
+  def test_llm_with_provider_settings_is_rejected
+    error = assert_raises(ArgumentError) do
+      TinyAgent.configure(llm: FakeLLM.new, provider: "anthropic", modle: "x")
+    end
+
+    assert_equal "llm: replaces the provider settings; remove provider, modle", error.message
+  end
+
+  def test_llm_with_max_calls_is_accepted
+    TinyAgent.configure(llm: FakeLLM.new, max_calls: 2)
+
+    assert_equal 2, TinyAgent.agent.send(:max_calls)
+  end
 end
