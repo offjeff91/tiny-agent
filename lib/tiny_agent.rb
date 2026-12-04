@@ -54,20 +54,25 @@ module TinyAgent
   Result = Struct.new(:status, :text)
 
   class Agent
-    attr_reader :client, :max_tokens, :toolbox, :model
+    attr_reader :client, :max_tokens, :max_turns, :turns, :toolbox, :model
     attr_accessor :messages
 
     def initialize(client = Anthropic::Client.new, model = MODEL, toolbox = DEFAULT_TOOLBOX)
       @client = client
       @max_tokens = 16_000
+      @max_turns = 6 # safety net only: a normal question ends on :end_turn
       @toolbox = toolbox
       @model = model
     end
 
     def ask(question)
       @messages = []
+      @turns = 0
       response = send_simple_message!(question)
-      response = send_tool_message!(response) while expecting_tool?(response)
+      while expecting_tool?(response)
+        return Result.new(status: :turn_limit, text: "") if turns >= max_turns
+        response = send_tool_message!(response)
+      end
       finish(response)
     end
 
@@ -85,6 +90,7 @@ module TinyAgent
     end
 
     def send_message!
+      @turns += 1
       client.messages.create(model:, max_tokens:, tools: toolbox.definitions, messages:)
     end
 
