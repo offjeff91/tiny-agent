@@ -78,4 +78,21 @@ class RailtieTest < Minitest::Test
 
     assert app.root.join("log", "tiny_agent.jsonl").exist?
   end
+
+  def test_recorders_are_class_names_that_record_themselves
+    recorder = Module.new do
+      def self.traces = @traces ||= []
+
+      def self.record(trace) = traces << trace
+    end
+    Object.const_set(:TraceRecord, recorder)
+    app = app_with({llm: FakeLLM.new(FakeLLM.text("Hello")), recorders: ["TraceRecord"]})
+
+    TinyAgent::Railtie.setup(app)
+    TinyAgent.agent.ask("Hi")
+
+    assert_equal ["Hi"], TraceRecord.traces.map(&:question)
+  ensure
+    Object.send(:remove_const, :TraceRecord) if Object.const_defined?(:TraceRecord)
+  end
 end
