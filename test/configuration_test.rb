@@ -66,4 +66,20 @@ class ConfigurationTest < Minitest::Test
     assert_equal :turn_limit, TinyAgent.agent.ask("Hi").status
     assert_equal 1, llm.requests.size
   end
+
+  def test_conversation_keeps_the_history_between_questions
+    llm = FakeLLM.new(FakeLLM.text("900"), FakeLLM.text("132.40"))
+    TinyAgent.configure(llm:)
+    conversation = TinyAgent.conversation
+
+    conversation.ask("Rent?")
+    conversation.ask("And groceries?")
+
+    assert_instance_of TinyAgent::Agent::Conversation, conversation
+    assert_equal ["Rent?", "900", "And groceries?"], llm.requests[1][:messages].map { |message| message[:text] }
+  end
+
+  def test_conversation_before_configure_raises
+    assert_raises(TinyAgent::NotConfigured) { TinyAgent.conversation }
+  end
 end

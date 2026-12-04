@@ -33,6 +33,11 @@ module TinyAgent
   end
 
   # Tools is looked up on each call, so a reloaded module is seen.
+  # A new chat session: questions asked through it share one history.
+  def self.conversation
+    Agent::Conversation.new(agent)
+  end
+
   def self.toolbox
     tools = tools_module
     tools ? Toolbox.from_namespace(tools) : Toolbox.new([])
