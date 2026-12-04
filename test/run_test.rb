@@ -9,10 +9,12 @@ class RunTest < Minitest::Test
     @toolbox = TinyAgent::Toolbox.new([@echo, TestTools::Boom.new])
   end
 
-  def run_with(*responses, history: [], max_calls: 6)
+  def run_with(*responses, history: [], max_calls: 6, pricing: nil)
     @llm = FakeLLM.new(*responses)
-    TinyAgent::Agent::Run.new("Hi", llm: @llm, toolbox: @toolbox, max_calls:, history:)
+    TinyAgent::Agent::Run.new("Hi", llm: @llm, toolbox: @toolbox, max_calls:, history:, pricing:, clock: FakeClock.new)
   end
+
+  def usage(input, output) = TinyAgent::Usage.new(input_tokens: input, output_tokens: output)
 
   # The messages sent on the given model call, counting from 1.
   def sent_on(call_number)
@@ -105,5 +107,62 @@ class RunTest < Minitest::Test
 
     assert_equal [user("Before"), answer("Answer"), user("Hi")], sent_on(1)
     assert_equal [user("Before"), answer("Answer")], history
+  end
+
+  def test_the_trace_records_each_model_call_and_tool_run_in_order
+    call = FakeLLM.call("toolu_1", "echo", {word: "a"})
+    run = run_with(
+      TinyAgent::Response.new(stop: :tool_use, text: "Let me check.", tool_calls: [call], usage: usage(100, 20)),
+      TinyAgent::Response.new(stop: :done, text: "Done", usage: usage(150, 10))
+    )
+
+    run.call
+
+    model_call = TinyAgent::Trace::ModelCall
+    assert_equal [
+      model_call.new(duration: 0.5, stop: :tool_use, text: "Let me check.", tool_calls: [call], usage: usage(100, 20)),
+      TinyAgent::Trace::ToolRun.new(duration: 0.5, name: "echo", input: {word: "a"}, content: "echo a", error: false),
+      model_call.new(duration: 0.5, stop: :done, text: "Done", tool_calls: [], usage: usage(150, 10))
+    ], run.trace.steps
+  end
+
+  def test_the_trace_tells_how_the_run_ended_and_its_totals
+    run = run_with(TinyAgent::Response.new(stop: :done, text: "Hello", usage: usage(1_000, 100)),
+      pricing: TinyAgent::Pricing.new(input_per_million: 3.0, output_per_million: 15.0))
+
+    run.call
+
+    trace = run.trace
+    assert_equal "Hi", trace.question
+    assert_equal :ok, trace.status
+    assert_equal Time.utc(2026, 12, 4, 10, 0, 0), trace.started_at
+    assert_equal 1.5, trace.duration
+    assert_equal usage(1_000, 100), trace.usage
+    assert_in_delta 0.0045, trace.cost
+  end
+
+  def test_the_trace_counts_the_history_sent_before_the_question
+    run = run_with(FakeLLM.text("Done"), history: [user("Before"), answer("Answer")])
+
+    assert_equal 2, run.trace.history_size
+  end
+
+  def test_a_turn_limit_is_recorded_in_the_trace
+    run = run_with(FakeLLM.tool_use(FakeLLM.call("toolu_1", "echo")), max_calls: 1)
+
+    run.call
+
+    assert_equal :turn_limit, run.trace.status
+  end
+
+  def test_a_model_call_that_raises_is_recorded_and_raised_again
+    llm = Object.new
+    def llm.chat(**) = raise(IOError, "connection reset")
+    run = TinyAgent::Agent::Run.new("Hi", llm:, toolbox: @toolbox, max_calls: 6, clock: FakeClock.new)
+
+    assert_raises(IOError) { run.call }
+    assert_equal :error, run.trace.status
+    assert_equal "IOError: connection reset", run.trace.error
+    assert run.trace.finished_at
   end
 end

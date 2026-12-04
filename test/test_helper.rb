@@ -2,6 +2,7 @@ require "minitest/autorun"
 require "tiny_agent"
 require_relative "fake_llm"
 require_relative "test_tools"
+require_relative "fake_clock"
 
 # Builders for the gem's message hashes and tool results, so a test reads
 # like the history it expects.
