@@ -136,7 +136,7 @@ class RunTest < Minitest::Test
     assert_equal :ok, trace.status
     assert_equal Time.utc(2026, 12, 4, 10, 0, 0), trace.started_at
     assert_equal 1.5, trace.duration
-    assert_equal [1_000, 100, 1_100], [trace.input_tokens, trace.output_tokens, trace.tokens]
+    assert_equal [1_000, 100], [trace.usage.input_tokens, trace.usage.output_tokens]
     assert_in_delta 0.0045, trace.cost
   end
 

@@ -30,7 +30,7 @@ class TraceTest < Minitest::Test
     trace = finished_trace
 
     assert_equal 3.5, trace.duration
-    assert_equal [1_000, 100, 1_100], [trace.input_tokens, trace.output_tokens, trace.tokens]
+    assert_equal [1_000, 100], [trace.usage.input_tokens, trace.usage.output_tokens]
     assert_in_delta 0.0045, trace.cost
   end
 

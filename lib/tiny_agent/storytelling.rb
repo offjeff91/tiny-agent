@@ -8,7 +8,8 @@ Storytelling.tell TinyAgent::Agent::Run do
     # Storytelling.configure.
     def cost
       pricing = settings[:pricing] or return
-      ((input_tokens * pricing[:input_per_million] + output_tokens * pricing[:output_per_million]) / 1_000_000.0).round(4)
+      used = usage or return
+      ((used.input_tokens * pricing[:input_per_million] + used.output_tokens * pricing[:output_per_million]) / 1_000_000.0).round(4)
     end
   end
 
@@ -19,9 +20,7 @@ Storytelling.tell TinyAgent::Agent::Run do
   step :run_tool, by: :error
   outcome by: :status
 
-  total :input_tokens, from: :send_message, by: ->(response) { response.usage.input_tokens }
-  total :output_tokens, from: :send_message, by: ->(response) { response.usage.output_tokens }
-  total :tokens, from: :send_message, by: ->(response) { response.usage.input_tokens + response.usage.output_tokens }
+  total "send_message.usage"
 
   narration on: TinyAgent
 end

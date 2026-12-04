@@ -262,7 +262,7 @@ puts run.trace.story
 ```
 Question: "What is my balance?"
 Answer: "Your balance is 1,032.40."
-Took 602 ms; model calls: 2, tool runs: 1, tokens: 1,335 (1,283 in, 52 out), cost: $0.0046.
+Took 602 ms; model calls: 2, tool runs: 1, tokens: 1,283 in, 52 out, cost: $0.0046.
 
 1. Asked the model (301 ms, 620 tokens in, 30 out). It asked to run get_balance.
 2. Ran get_balance {} (0 ms): 1032.4
@@ -282,7 +282,7 @@ trace = run.trace
 trace.question      # => "What is my balance?"
 trace.status        # => :ok, the Result's status, or :error if the question raised
 trace.duration      # => 0.602, in seconds
-trace.tokens        # => 1335; input_tokens and output_tokens too
+trace.usage         # => Usage(input_tokens: 1283, output_tokens: 52), the sum of every model call's
 trace.cost          # => 0.004629, or nil without pricing
 trace.steps         # => [Call send_message, Call run_tool, Call send_message], each a Storytelling::Call
 trace.steps[1].value # => #<data TinyAgent::ToolResult tool_call_id="toolu_...", content="1032.4", error=false>
@@ -303,7 +303,7 @@ narration = TinyAgent.narrate do
   TinyAgent.agent.ask("How much did I spend on rent?")
 end
 
-puts narration     # each question's story, then "In total: questions: 2, 1.9 s, tokens: 2,175, cost: $0.0086."
+puts narration     # each question's story, then "In total: questions: 2, 1.9 s, tokens: 2,090 in, 85 out, cost: $0.0086."
 narration.subjects         # the Traces, in order
 narration.total(:cost)     # the sum, or nil without pricing
 narration.value    # what the block returned
@@ -642,7 +642,7 @@ instead, with `ANTHROPIC_API_KEY` set; that one costs tokens.
 |---|---|
 | `configure(provider:, max_calls: 6, **provider_options)`, or `llm:` instead of `provider:` and its options | Sets up the gem. See [Configuration](#configuration). |
 | `agent(keep: false)` | A new `Agent` with the configured adapter and the current tools. |
-| `narrate { ... }` | A `Trace::Narration` of every question asked in the block: `subjects` (the traces), `value`, `duration`, `total(:tokens)`, `total(:cost)`, `to_s`. Made by the script, after `require "tiny_agent/storytelling"`. |
+| `narrate { ... }` | A `Trace::Narration` of every question asked in the block: `subjects` (the traces), `value`, `duration`, `total(:usage)`, `total(:cost)`, `to_s`. Made by the script, after `require "tiny_agent/storytelling"`. |
 | `Storytelling.configure(TinyAgent::Trace, pricing: nil, log: false, logger: nil, file: nil, keep_for: nil, recorders: [])` | How questions are priced, logged and saved; from the storytelling gem, once the script is required. `TinyAgent::Trace.settings[:pricing]` reads the price back; a trace's cost uses the price configured when it is read. |
 | `tools_module` | The `Tools` module, or `nil` when the app has none. |
 | `TOOLS_MODULE` | `:Tools`, the name of that module. |
@@ -689,7 +689,7 @@ Every message in a history is one of three hashes:
 
 | Class | Methods |
 |---|---|
-| `Trace` | A `Storytelling::Chronicle`, which gives `started_at`, `finished_at`, `status`, `error`, `steps` (each a `Storytelling::Call`), `value`, `duration`, `ok?`, `story`, `to_h` and `Trace.from_h(hash)`. Made by the script, with `question`, `history_size`, `input_tokens`, `output_tokens`, `tokens` (readers of its totals), and `cost`, from the configured `pricing`. |
+| `Trace` | A `Storytelling::Chronicle`, which gives `started_at`, `finished_at`, `status`, `error`, `steps` (each a `Storytelling::Call`), `value`, `duration`, `ok?`, `story`, `to_h` and `Trace.from_h(hash)`. Made by the script, with `question`, `history_size`, `usage` (a `Usage`, the sum of its model calls'), and `cost`, from the configured `pricing`. |
 | `lib/tiny_agent/storytelling.rb` | The script, the only file that knows storytelling: it makes `Trace` and `Trace::Narration`, tells `trace.story`, and records each trace. |
 | `Trace::Narration` | A `Storytelling::Narration` of traces, made by the script: `subjects`, `value`, `duration`, `total(name)`, `to_s`; its summary is in `storytelling.en.yml`. |
 
@@ -781,7 +781,7 @@ Storytelling.tell TinyAgent::Agent::Run do
 
   outcome by: :status   # its sentences are in storytelling.en.yml
 
-  total :input_tokens, from: :send_message, by: ->(response) { response.usage.input_tokens }
+  total "send_message.usage"   # trace.usage: every model call's tokens, added up
 end
 ```
 

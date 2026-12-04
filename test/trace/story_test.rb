@@ -23,7 +23,7 @@ class StoryTest < Minitest::Test
     assert_equal <<~STORY.chomp, trace.story
       Question: "How much did I spend on rent?"
       Answer: "You spent 900.00 on rent."
-      Took 3.5 s; model calls: 2, tool runs: 1, tokens: 1,100 (1,000 in, 100 out), cost: $0.0045.
+      Took 3.5 s; model calls: 2, tool runs: 1, tokens: 1,000 in, 100 out, cost: $0.0045.
 
       1. Asked the model (1.5 s, 800 tokens in, 40 out). It asked to run get_category_total.
       2. Ran get_category_total {"category_id":3} (10 ms): 900.0

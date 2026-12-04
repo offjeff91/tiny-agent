@@ -21,7 +21,7 @@ class NarrationTest < Minitest::Test
     end
 
     assert_equal ["Balance?", "Rent?"], narration.subjects.map(&:question)
-    assert_equal 1_650, narration.total(:tokens)
+    assert_equal TinyAgent::Usage.new(input_tokens: 1_500, output_tokens: 150), narration.total(:usage)
     assert_in_delta 0.0068, narration.total(:cost)
   end
 
@@ -44,7 +44,7 @@ class NarrationTest < Minitest::Test
     stories = text.split("\n\n")
     assert_match(/\AQuestion: "First\?"/, stories[0])
     assert_match(/\AQuestion: "Second\?"/, stories[2])
-    assert_match(/\AIn total: questions: 2, \d+ ms, tokens: 1,650, cost: \$0\.0068\.\z/, stories.last)
+    assert_match(/\AIn total: questions: 2, \d+ ms, tokens: 1,500 in, 150 out, cost: \$0\.0068\.\z/, stories.last)
   end
 
   def test_without_pricing_there_is_no_cost

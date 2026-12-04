@@ -4,7 +4,7 @@
 header:
   - 'Question: "%{question}"[ (earlier messages: %{history_size})]'
   - "%{outcome}"
-  - "[Took %{took}; ]model calls: %{calls.send_message}, tool runs: %{calls.run_tool}, tokens: %{chronicle.tokens} (%{chronicle.input_tokens} in, %{chronicle.output_tokens} out)[, cost: $%{chronicle.cost}]."
+  - "[Took %{took}; ]model calls: %{calls.send_message}, tool runs: %{calls.run_tool}[, tokens: %{chronicle.usage.input_tokens} in, %{chronicle.usage.output_tokens} out][, cost: $%{chronicle.cost}]."
 
 outcome: is a Result status. %{text}
 # is the Result's text, %{error} the error, %{took} the time.
@@ -34,5 +34,5 @@ steps:
 
 # TinyAgent.narrate { ... }: after every question's story, the totals.
 narration:
-  summary: "In total: questions: %{count}, %{took}, tokens: %{total.tokens}[, cost: $%{total.cost}]."
+  summary: "In total: questions: %{count}, %{took}, tokens: %{total.usage.input_tokens} in, %{total.usage.output_tokens} out[, cost: $%{total.cost}]."
   nothing: "No questions were asked."
