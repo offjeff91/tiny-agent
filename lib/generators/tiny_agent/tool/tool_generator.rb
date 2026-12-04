@@ -26,6 +26,9 @@ module TinyAgent
 
       source_root File.expand_path("templates", __dir__)
 
+      desc "Creates a TinyAgent::Tool in app/models/tools/ and its test. " \
+        "Asks in the terminal for the description and parameters not given as options."
+
       class_option :description, type: :string, desc: "What the model reads about the tool"
       class_option :params, type: :array, desc: "Parameters as name:type[:required][:description]"
 

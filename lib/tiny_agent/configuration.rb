@@ -25,14 +25,14 @@ module TinyAgent
     Object.const_get(TOOLS_MODULE) if Object.const_defined?(TOOLS_MODULE)
   end
 
-  # A new Agent for each question, since an agent keeps its last ask. The
-  # adapter is shared: it holds only settings and an HTTP client.
+  # An Agent with the configured adapter and the app's tools. The adapter
+  # is shared: it holds only settings and an HTTP client. The toolbox is
+  # built on each call, so in development a reloaded tool is seen.
   def self.agent
     raise NotConfigured, "call TinyAgent.configure first" if @llm.nil?
     Agent.new(llm: @llm, toolbox:, max_calls: @max_calls)
   end
 
-  # Tools is looked up on each call, so a reloaded module is seen.
   # A new chat session: questions asked through it share one history.
   def self.conversation
     Agent::Conversation.new(agent)
