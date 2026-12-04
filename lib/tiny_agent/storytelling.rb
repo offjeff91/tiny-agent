@@ -9,6 +9,4 @@ Storytelling.tell TinyAgent::Agent::Run do
 
     tell { total_of send_message: :usage }
   end
-
-  narration on: TinyAgent
 end

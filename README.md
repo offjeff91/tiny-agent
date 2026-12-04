@@ -769,10 +769,12 @@ Storytelling.tell TinyAgent::Agent::Run do
 
     tell { total_of send_message: :usage } # usage: every model call's tokens, added up
   end
-
-  narration on: TinyAgent              # TinyAgent.narrate { }
 end
 ```
+
+`TinyAgent.narrate { }` needs no line: the `narration:` section of
+`storytelling.en.yml` is enough for storytelling to put `narrate` on
+`TinyAgent`, the top of `TinyAgent::Agent::Run`.
 
 The three header lines, the sentences for each way a question ends, and
 for each model call by why the model stopped (`tell :stop, from:
