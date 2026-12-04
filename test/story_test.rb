@@ -1,0 +1,73 @@
+require "test_helper"
+
+class StoryTest < Minitest::Test
+  def usage(input, output) = TinyAgent::Usage.new(input_tokens: input, output_tokens: output)
+
+  def trace(history_size: 0, pricing: TinyAgent::Pricing.new(input_per_million: 3.0, output_per_million: 15.0))
+    TinyAgent::Trace.new(question: "How much did I spend on rent?", started_at: Time.utc(2026, 12, 4, 10), history_size:, pricing:)
+  end
+
+  def rent_call = TinyAgent::ToolCall.new(id: "toolu_1", name: "get_category_total", input: {category_id: 3})
+
+  def test_tells_a_question_answered_with_a_tool
+    trace = trace()
+    trace.add_model_call(TinyAgent::Response.new(stop: :tool_use, tool_calls: [rent_call], usage: usage(800, 40)), duration: 1.5)
+    trace.add_tool_run(rent_call, TinyAgent::ToolResult.new(tool_call_id: "toolu_1", content: "900.0"), duration: 0.01)
+    trace.add_model_call(TinyAgent::Response.new(stop: :done, text: "You spent 900.00 on rent.", usage: usage(200, 60)), duration: 2.0)
+    trace.finish(:ok, at: Time.utc(2026, 12, 4, 10, 0, 3.5))
+
+    assert_equal <<~STORY.chomp, trace.story
+      Question: "How much did I spend on rent?"
+      Answer: "You spent 900.00 on rent."
+      Took 3.5 s, 2 model calls, 1 tool run, 1,100 tokens (1,000 in, 100 out), cost $0.0045.
+
+      1. Asked the model (1.5 s, 840 tokens). It asked to run get_category_total {"category_id":3}.
+      2. Ran get_category_total {"category_id":3} (10 ms): 900.0
+      3. Asked the model again, with the tool results (2.0 s, 260 tokens). It answered: "You spent 900.00 on rent."
+    STORY
+  end
+
+  def test_tells_what_the_model_said_with_its_tool_calls_and_a_failed_tool
+    trace = trace(pricing: nil)
+    trace.add_model_call(TinyAgent::Response.new(stop: :tool_use, text: "Let me check.", tool_calls: [rent_call]), duration: 0.2)
+    trace.add_tool_run(rent_call, TinyAgent::ToolResult.new(tool_call_id: "toolu_1", content: "Error: kaboom", error: true), duration: 0.002)
+
+    lines = trace.story.lines(chomp: true)
+
+    assert_equal %(1. Asked the model (200 ms, 0 tokens). It said "Let me check." and asked to run get_category_total {"category_id":3}.), lines[4]
+    assert_equal %(2. Ran get_category_total {"category_id":3} (2 ms). It failed: Error: kaboom), lines[5]
+    refute_match(/cost/, lines[2])
+  end
+
+  def test_mentions_the_earlier_messages_of_a_conversation
+    assert_equal %(Question: "How much did I spend on rent?" (after 2 earlier messages)), trace(history_size: 2).story.lines.first.chomp
+  end
+
+  def test_tells_each_way_a_question_can_end
+    {
+      truncated: %(Cut off at the token limit. Partial answer: "Part"),
+      refused: "The model refused to answer.",
+      turn_limit: "Stopped after 1 model call: the model still wanted tools.",
+      unexpected_stop: "Stopped: the model stopped for a reason the gem does not know.",
+      error: "Failed: IOError: connection reset"
+    }.each do |status, outcome|
+      trace = trace()
+      trace.add_model_call(TinyAgent::Response.new(stop: :truncated, text: "Part"), duration: 1.0)
+      trace.finish(status, at: Time.utc(2026, 12, 4, 10, 0, 1), error: ("IOError: connection reset" if status == :error))
+
+      assert_equal outcome, trace.story.lines[1].chomp, "status #{status}"
+    end
+  end
+
+  def test_an_unfinished_trace_is_still_running
+    assert_equal "Still running.", trace.story.lines[1].chomp
+  end
+
+  def test_cuts_long_texts
+    trace = trace()
+    trace.add_model_call(TinyAgent::Response.new(stop: :done, text: "a" * 500), duration: 1.0)
+    trace.finish(:ok, at: Time.utc(2026, 12, 4, 10, 0, 1))
+
+    assert_equal %(Answer: "#{"a" * 200}..."), trace.story.lines[1].chomp
+  end
+end

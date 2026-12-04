@@ -4,7 +4,8 @@ module TinyAgent
   # The record of one question: every model call and tool run, in order,
   # with how long each took and the tokens it used, then how it ended. A Run
   # fills it in as it goes. It answers the totals (duration, usage, cost),
-  # and turns into a plain hash for saving with to_h, and back with from_h.
+  # tells itself in plain English with story, and turns into a plain hash
+  # for saving with to_h, and back with from_h.
   class Trace
     # One call to the model: its answer, why it stopped, and what it used.
     ModelCall = Data.define(:duration, :stop, :text, :tool_calls, :usage)
@@ -62,6 +63,10 @@ module TinyAgent
     # nil when the app configured no pricing.
     def cost
       pricing&.cost(usage)
+    end
+
+    def story
+      Story.new(self).to_s
     end
 
     # Only strings, numbers, booleans, nil, arrays and hashes, ready for JSON.
