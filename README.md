@@ -667,13 +667,13 @@ Every message in a history is one of three hashes:
 | Class | Methods |
 |---|---|
 | `Trace` | A `Storytelling::Chronicle`, which gives `started_at`, `finished_at`, `status`, `error`, `steps`, `duration`, `ok?`, `finished(result, at:)` and `failed(error, at:)`. Its own: `question`, `history_size`, `pricing`, `model_calls`, `tool_runs`, `usage`, `cost`, `story`, `to_h`, `Trace.from_h(hash)`. |
-| `Trace::ModelCall` | `duration`, `stop`, `text`, `tool_calls`, `usage`. |
-| `Trace::ToolRun` | `duration`, `name`, `input`, `content`, `error`. |
+| `Trace::ModelCall` | `duration`, `stop`, `text`, `tool_calls`, `usage`; `from_call(args:, value:, duration:)`, how a `send_message` becomes one. |
+| `Trace::ToolRun` | `duration`, `name`, `input`, `content`, `error`; `from_call`, how a `run_tool(call)` becomes one. |
 | `Trace::Pricing` | `input_per_million`, `output_per_million`; `cost(usage)` in dollars. |
 | `Trace::Story` | `Trace::Story.new(trace).to_s`, the plain-English text; `trace.story` is the short way. A `Storytelling::Story`. |
 | `Trace::Narration` | A `Storytelling::Narration` of traces: `traces`, `value`, `duration`, `usage`, `cost`, `to_s`. |
 
-`Storytelling::Chronicle`, `Story`, `Narrator`, `Narration`, `listen`,
+`Storytelling::Narrated`, `Chronicle`, `Story`, `Narrator`, `Narration`, `listen`,
 `publish` and the recorders come from the storytelling gem: see [its README](../storytelling/README.md#api-reference).
 
 ### Tools
@@ -729,17 +729,25 @@ ask(question)
        │     no  ─▶ still :tool_use ?   yes ─▶ Result :turn_limit
        │                                no  ─▶ record the answer if :done
        │                                       Result.from(response)   :ok, :truncated, :refused, :unexpected_stop
-       └─ narrate: the trace hears how it ended, then is published
+       └─ Narrated: the trace hears how it ended, then is published
 ```
 
-The loop itself is a few lines in `Agent::Run#call`:
+The loop itself is a few lines in `Agent::Run#call`, under three
+declarations:
 
 ```ruby
-def call
-  narrate(trace, clock:) do
+class Run
+  extend Storytelling::Narrated
+
+  narrates :call, as: Trace, reader: :trace, clock: :clock,
+    with: -> { {question:, history_size:, pricing:} }
+  step :send_message, as: Trace::ModelCall
+  step :run_tool, as: Trace::ToolRun
+
+  def call
     response = send_message
     while expecting_tool?(response) && turns < max_calls
-      add_tool_turn(response, run_tools(response))
+      add_tool_turn(response, response.tool_calls.map { |call| run_tool(call) })
       response = send_message
     end
     conclude(response)
@@ -747,16 +755,19 @@ def call
 end
 ```
 
-The loop has no telling in it. `send_message` and `run_tools` measure each
-step with `timed(clock:) { ... }`, also from `Storytelling::Narrator`, and
-add it to the trace; `conclude` turns the last response into a
-`Result`. `narrate`, from `Storytelling::Narrator`, does the rest: when the
-block returns, it calls `trace.finished(result, at:)`; when it raises,
-`trace.failed(error, at:)` and raises again, so the trace sees the failure
-and the caller still gets it. Either way it then publishes the trace.
+The loop has no telling in it, and does not call storytelling at all.
+`Storytelling::Narrated` prepends a module, `Run::Narrated`, that wraps
+the three methods. Calling `call` builds the `Trace` from what `with:`
+gives (the only things code cannot show), runs the loop, then tells the
+trace how it ended: `finished(result, at:)`, or `failed(error, at:)` and
+the error raised again, so the trace sees the failure and the caller still
+gets it. Either way it then publishes the trace. Each `send_message` and
+`run_tool` is timed and becomes a step through
+`ModelCall.from_call(args:, value:, duration:)` and `ToolRun.from_call`.
+`run.trace` is `nil` until `call` starts.
 
-The block must end with its value. A `return` inside it would leave
-`narrate` before telling the trace how it ended, so `narrate` raises
+The story must end with its value. A `return` inside it would leave before
+the trace hears how it ended, so storytelling raises
 `Storytelling::Narrator::Unfinished` instead. That is why the turn limit
 is part of the `while` condition and not an early `return`.
 
@@ -819,9 +830,10 @@ the history that shows the change.
   metaprogramming: each is a block kept on the class and run inside the
   story with `instance_exec`, like `before_action` in Rails.
 - **Narrate is publish and listen.** The code that asks does not know it is
-  heard, as with `ActiveSupport::Notifications`: each run publishes from
-  inside its own `narrate`, a block listens. The loop holds the work only;
-  how the story starts and ends is `narrate`'s job. Fiber storage, not a
+  heard, as with `ActiveSupport::Notifications`: each run publishes when
+  its story ends, a block listens. The loop holds the work only; `Run`
+  declares which method is the story and which are its steps, and
+  storytelling does the timing, recording and publishing. Fiber storage, not a
   global, holds the listeners, so concurrent requests do not hear each
   other.
 - **Recorders are duck-typed, both ways.** Anything with `record(trace)`
