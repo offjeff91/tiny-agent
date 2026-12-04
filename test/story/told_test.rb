@@ -1,7 +1,7 @@
 require "test_helper"
 require "json"
 
-class TraceTest < Minitest::Test
+class ToldTest < Minitest::Test
   include MessageHelpers
   include ResetTinyAgent
 
