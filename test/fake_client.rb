@@ -1,5 +1,6 @@
-# Stands in for Anthropic::Client. It answers messages.create with the
-# responses of a script, in order, and records every request it receives.
+# Stands in for ::Anthropic::Client in the Anthropic adapter tests. It answers
+# messages.create with the replies of a script, in order, and records every
+# request it receives.
 class FakeClient
   Response = Struct.new(:stop_reason, :content)
   TextBlock = Struct.new(:type, :text)

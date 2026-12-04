@@ -1,17 +1,15 @@
 module TinyAgent
-  # What you configure: client, model, tools and limits. Each ask starts a
-  # Run, which does the talking to the model for that one question.
+  # What you configure: the model adapter, tools and limits. Each ask starts
+  # a Run, which does the talking to the model for that one question.
   class Agent
-    def initialize(client: Anthropic::Client.new, model: MODEL, toolbox: Toolbox.default)
-      @client = client
-      @max_tokens = 16_000
-      @max_turns = 6 # safety net only: a normal question ends on :end_turn
+    def initialize(llm: Providers::Anthropic.new(model: MODEL), toolbox: Toolbox.default)
+      @llm = llm
+      @max_turns = 6 # safety net only: a normal question ends with stop :done
       @toolbox = toolbox
-      @model = model
     end
 
     def ask(question)
-      @last_run = Run.new(question, client:, model:, toolbox:, max_tokens:, max_turns:)
+      @last_run = Run.new(question, llm:, toolbox:, max_turns:)
       last_run.call
     end
 
@@ -27,6 +25,6 @@ module TinyAgent
 
     private
 
-    attr_reader :client, :max_tokens, :max_turns, :toolbox, :model, :last_run
+    attr_reader :llm, :max_turns, :toolbox, :last_run
   end
 end

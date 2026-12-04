@@ -1,0 +1,70 @@
+module TinyAgent
+  module Providers
+    # Talks to Claude through the anthropic gem. It is the only place that
+    # knows the Messages API: it turns the gem's messages into API messages
+    # and the API reply into a Response.
+    #
+    # Inside this class, Anthropic means this adapter; the SDK is ::Anthropic.
+    class Anthropic
+      STOPS = {end_turn: :done, tool_use: :tool_use, max_tokens: :truncated, refusal: :refused}
+
+      # client is for tests: anything that responds to messages.create like ::Anthropic::Client.
+      def initialize(model:, max_tokens: 16_000, api_key: nil, client: nil)
+        @model = model
+        @max_tokens = max_tokens
+        @client = client || build_client(api_key)
+      end
+
+      # Tool definitions already use the API's shape: name, description, input_schema.
+      def chat(messages:, tools:)
+        reply = client.messages.create(model:, max_tokens:, tools:, messages: messages.map { |message| to_api(message) })
+        from_api(reply)
+      end
+
+      private
+
+      attr_reader :client, :model, :max_tokens
+
+      def build_client(api_key)
+        return ::Anthropic::Client.new if api_key.nil? # reads ANTHROPIC_API_KEY
+        ::Anthropic::Client.new(api_key:)
+      end
+
+      def to_api(message)
+        case message
+        in {role: :user, text:}
+          {role: "user", content: text}
+        in {role: :assistant, text:, tool_calls:}
+          {role: "assistant", content: text_blocks(text) + tool_calls.map { |call| tool_use_block(call) }}
+        in {role: :tool, results:}
+          {role: "user", content: results.map { |result| tool_result_block(result) }}
+        end
+      end
+
+      def text_blocks(text)
+        text.empty? ? [] : [{type: "text", text:}]
+      end
+
+      def tool_use_block(call)
+        {type: "tool_use", id: call.id, name: call.name, input: call.input}
+      end
+
+      def tool_result_block(result)
+        block = {type: "tool_result", tool_use_id: result.tool_call_id, content: result.content}
+        result.error ? block.merge(is_error: true) : block
+      end
+
+      def from_api(reply)
+        Response.new(
+          stop: STOPS.fetch(reply.stop_reason, :other),
+          text: reply.content.select { |block| block.type == :text }.map(&:text).join,
+          tool_calls: reply.content.select { |block| block.type == :tool_use }.map { |block| to_tool_call(block) }
+        )
+      end
+
+      def to_tool_call(block)
+        ToolCall.new(id: block.id, name: block.name, input: block.input)
+      end
+    end
+  end
+end

@@ -1,0 +1,72 @@
+require "minitest/autorun"
+require "tiny_agent"
+require_relative "fake_client"
+require_relative "fake_llm"
+
+class AnthropicProviderTest < Minitest::Test
+  def provider_with(*replies)
+    @sdk = FakeClient.new(*replies)
+    TinyAgent::Providers::Anthropic.new(model: "test-model", max_tokens: 100, client: @sdk)
+  end
+
+  def test_sends_model_max_tokens_and_tools
+    tools = [{name: "echo", description: "", input_schema: {}}]
+    provider_with(FakeClient.text("Hi")).chat(messages: [{role: :user, text: "Hi"}], tools:)
+
+    request = @sdk.requests.first
+    assert_equal "test-model", request[:model]
+    assert_equal 100, request[:max_tokens]
+    assert_equal tools, request[:tools]
+  end
+
+  def test_translates_each_kind_of_message_to_the_messages_api
+    call = FakeLLM.call("toolu_1", "echo", {word: "a"})
+    messages = [
+      {role: :user, text: "Hi"},
+      {role: :assistant, text: "Let me check.", tool_calls: [call]},
+      {role: :tool, results: [
+        TinyAgent::ToolResult.new(tool_call_id: "toolu_1", content: "echo a"),
+        TinyAgent::ToolResult.new(tool_call_id: "toolu_2", content: "Error: kaboom", error: true)
+      ]}
+    ]
+    provider_with(FakeClient.text("Done")).chat(messages:, tools: [])
+
+    assert_equal [
+      {role: "user", content: "Hi"},
+      {role: "assistant", content: [
+        {type: "text", text: "Let me check."},
+        {type: "tool_use", id: "toolu_1", name: "echo", input: {word: "a"}}
+      ]},
+      {role: "user", content: [
+        {type: "tool_result", tool_use_id: "toolu_1", content: "echo a"},
+        {type: "tool_result", tool_use_id: "toolu_2", content: "Error: kaboom", is_error: true}
+      ]}
+    ], @sdk.requests.first[:messages]
+  end
+
+  def test_an_assistant_message_without_text_sends_only_tool_use_blocks
+    call = FakeLLM.call("toolu_1", "echo")
+    provider_with(FakeClient.text("Done")).chat(messages: [{role: :assistant, text: "", tool_calls: [call]}], tools: [])
+
+    assert_equal [{type: "tool_use", id: "toolu_1", name: "echo", input: {}}], @sdk.requests.first[:messages].first[:content]
+  end
+
+  def test_turns_a_reply_into_a_response
+    reply = FakeClient::Response.new(:tool_use, [
+      FakeClient::TextBlock.new(:text, "Let me "),
+      FakeClient.call("toolu_1", "echo", {word: "a"}),
+      FakeClient::TextBlock.new(:text, "check.")
+    ])
+    response = provider_with(reply).chat(messages: [{role: :user, text: "Hi"}], tools: [])
+
+    assert_equal TinyAgent::Response.new(stop: :tool_use, text: "Let me check.", tool_calls: [FakeLLM.call("toolu_1", "echo", {word: "a"})]), response
+  end
+
+  def test_maps_each_stop_reason
+    {end_turn: :done, tool_use: :tool_use, max_tokens: :truncated, refusal: :refused, pause_turn: :other}.each do |stop_reason, stop|
+      response = provider_with(FakeClient.text("x", stop_reason:)).chat(messages: [], tools: [])
+
+      assert_equal stop, response.stop, "stop_reason #{stop_reason}"
+    end
+  end
+end

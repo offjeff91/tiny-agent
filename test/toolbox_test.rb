@@ -1,6 +1,6 @@
 require "minitest/autorun"
 require "tiny_agent"
-require_relative "fake_client"
+require_relative "fake_llm"
 require_relative "test_tools"
 
 class ToolboxTest < Minitest::Test
@@ -21,7 +21,7 @@ class ToolboxTest < Minitest::Test
     tool = @toolbox.find("missing")
 
     assert_instance_of TinyAgent::MissingTool, tool
-    assert_equal({type: "tool_result", tool_use_id: "toolu_1", content: "Error: unknown tool missing", is_error: true},
-      tool.result_for(FakeClient.call("toolu_1", "missing")))
+    assert_equal(TinyAgent::ToolResult.new(tool_call_id: "toolu_1", content: "Error: unknown tool missing", error: true),
+      tool.result_for(FakeLLM.call("toolu_1", "missing")))
   end
 end

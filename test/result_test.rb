@@ -1,33 +1,24 @@
 require "minitest/autorun"
 require "tiny_agent"
-require_relative "fake_client"
 
 class ResultTest < Minitest::Test
-  def test_end_turn_is_ok_with_all_text_blocks_joined
-    response = FakeClient::Response.new(:end_turn, [
-      FakeClient::TextBlock.new(:text, "Hello, "),
-      FakeClient.call("toolu_1", "echo"),
-      FakeClient::TextBlock.new(:text, "world")
-    ])
-
-    assert_equal TinyAgent::Result.new(status: :ok, text: "Hello, world"), TinyAgent::Result.from(response)
+  def from(stop, text)
+    TinyAgent::Result.from(TinyAgent::Response.new(stop:, text:))
   end
 
-  def test_max_tokens_is_truncated_and_keeps_the_partial_text
-    result = TinyAgent::Result.from(FakeClient.text("Part", stop_reason: :max_tokens))
-
-    assert_equal TinyAgent::Result.new(status: :truncated, text: "Part"), result
+  def test_done_is_ok_with_the_text
+    assert_equal TinyAgent::Result.new(status: :ok, text: "Hello"), from(:done, "Hello")
   end
 
-  def test_refusal_is_refused_without_text
-    result = TinyAgent::Result.from(FakeClient.text("No", stop_reason: :refusal))
-
-    assert_equal TinyAgent::Result.new(status: :refused, text: ""), result
+  def test_truncated_keeps_the_partial_text
+    assert_equal TinyAgent::Result.new(status: :truncated, text: "Part"), from(:truncated, "Part")
   end
 
-  def test_any_other_stop_reason_is_unexpected_stop
-    result = TinyAgent::Result.from(FakeClient.text("?", stop_reason: :pause_turn))
+  def test_refused_has_no_text
+    assert_equal TinyAgent::Result.new(status: :refused, text: ""), from(:refused, "No")
+  end
 
-    assert_equal TinyAgent::Result.new(status: :unexpected_stop, text: ""), result
+  def test_any_other_stop_is_unexpected_stop
+    assert_equal TinyAgent::Result.new(status: :unexpected_stop, text: ""), from(:other, "?")
   end
 end

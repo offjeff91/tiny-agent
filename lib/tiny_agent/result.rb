@@ -1,19 +1,14 @@
 module TinyAgent
   # What ask returns. status is :ok, or the reason there is no complete answer.
   Result = Struct.new(:status, :text) do
-    # Turns the model's last response into a Result, by its stop_reason.
+    # Turns the model's last Response into a Result, by why the model stopped.
     def self.from(response)
-      case response.stop_reason
-      when :end_turn then new(status: :ok, text: text_of(response))
-      when :max_tokens then new(status: :truncated, text: text_of(response))
-      when :refusal then new(status: :refused, text: "")
+      case response.stop
+      when :done then new(status: :ok, text: response.text)
+      when :truncated then new(status: :truncated, text: response.text)
+      when :refused then new(status: :refused, text: "")
       else new(status: :unexpected_stop, text: "")
       end
     end
-
-    def self.text_of(response)
-      response.content.select { |block| block.type == :text }.map(&:text).join
-    end
-    private_class_method :text_of
   end
 end
