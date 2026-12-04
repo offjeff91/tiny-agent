@@ -38,7 +38,7 @@ module TinyAgent
 
     @llm = llm || Providers.build(provider, **provider_options)
     @max_calls = max_calls
-    @pricing = pricing && Pricing.new(**pricing)
+    @pricing = pricing && Trace::Pricing.new(**pricing)
     @recorders = recorders.dup
     @recorders << Storytelling::Recorders::Log.new(logger || Logger.new($stdout), tag: "tiny_agent") if log
     @recorders << Storytelling::Recorders::JsonLines.new(traces, keep_for: keep_traces_for, load: Trace.method(:from_h)) if traces

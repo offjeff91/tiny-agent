@@ -7,13 +7,10 @@ module TinyAgent
   #
   # What any record of steps has (start, end, status, error, duration,
   # finished and failed for narrate, ok?) comes from Storytelling::Chronicle.
+  #
+  # Its parts live in trace/: the two kinds of step (ModelCall, ToolRun),
+  # Pricing, the Story that tells it, and the Narration of a block.
   class Trace < Storytelling::Chronicle
-    # One call to the model: its answer, why it stopped, and what it used.
-    ModelCall = Data.define(:duration, :stop, :text, :tool_calls, :usage)
-
-    # One tool run: what the model sent it and what it answered.
-    ToolRun = Data.define(:duration, :name, :input, :content, :error)
-
     attr_reader :question, :history_size, :pricing
 
     # history_size is how many earlier messages were sent before the
@@ -91,3 +88,9 @@ module TinyAgent
     end
   end
 end
+
+require_relative "trace/model_call"
+require_relative "trace/tool_run"
+require_relative "trace/pricing"
+require_relative "trace/story"
+require_relative "trace/narration"

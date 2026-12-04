@@ -5,7 +5,7 @@ class TraceTest < Minitest::Test
   def usage(input, output) = TinyAgent::Usage.new(input_tokens: input, output_tokens: output)
 
   # A finished trace: a tool call, the tool's error, then the answer.
-  def finished_trace(pricing: TinyAgent::Pricing.new(input_per_million: 3.0, output_per_million: 15.0))
+  def finished_trace(pricing: TinyAgent::Trace::Pricing.new(input_per_million: 3.0, output_per_million: 15.0))
     call = TinyAgent::ToolCall.new(id: "toolu_1", name: "get_category_total", input: {category_id: 3})
     trace = TinyAgent::Trace.new(question: "Rent?", started_at: Time.utc(2026, 12, 4, 10), history_size: 2, pricing:)
     trace.add_model_call(TinyAgent::Response.new(stop: :tool_use, tool_calls: [call], usage: usage(800, 40)), duration: 1.25)

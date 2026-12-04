@@ -10,10 +10,4 @@ class UsageTest < Minitest::Test
   def test_total_counts_input_and_output
     assert_equal 140, usage(100, 40).total
   end
-
-  def test_pricing_charges_input_and_output_at_their_rates
-    pricing = TinyAgent::Pricing.new(input_per_million: 3.0, output_per_million: 15.0)
-
-    assert_in_delta 0.0045, pricing.cost(usage(1_000, 100))
-  end
 end
