@@ -1,0 +1,14 @@
+# Laid out like confirmation.rb.
+
+call:
+  header:
+    - "Confirmation: %{ending}"
+
+  ending by status:
+    done: "done: %{text}"
+    refused: "refused (%{reason})."
+    failed: "failed."
+    error: "Failed: %{error}"
+    running: "Still running."
+
+  failed: "The action raised %{error}"

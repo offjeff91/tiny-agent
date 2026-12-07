@@ -25,5 +25,6 @@ require_relative "tiny_agent/agent/run/busy_retry"
 require_relative "tiny_agent/agent/run/turn_limit"
 require_relative "tiny_agent/agent/run/result_cap"
 require_relative "tiny_agent/agent/run"
+require_relative "tiny_agent/confirmation"
 require_relative "tiny_agent/configuration"
 require_relative "tiny_agent/railtie" if defined?(Rails::Railtie)
