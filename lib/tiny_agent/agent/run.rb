@@ -16,6 +16,12 @@ module TinyAgent
     # run_tool its steps; from there each run tells a story, readable as
     # story once call has started. clock is for tests: anything with call
     # returning the current Time.
+    #
+    # deadline is the seconds the whole question may take, counted from call:
+    # every model call and tool run together. Each model call is given the
+    # time left as its timeout; with none left, the question ends :timed_out
+    # before the next step. A slow tool is not stopped: the time is checked
+    # only between steps.
     class Run
       # The most bytes of one tool result sent to the model. Every result is
       # sent again on each later call of the question, so its size is paid
@@ -26,10 +32,11 @@ module TinyAgent
       # is done) and the number of model calls.
       attr_reader :messages, :turns
 
-      def initialize(question, llm:, toolbox:, max_calls:, history: [], clock: -> { Time.now })
+      def initialize(question, llm:, toolbox:, max_calls:, deadline:, history: [], clock: -> { Time.now })
         @llm = llm
         @toolbox = toolbox
         @max_calls = max_calls
+        @deadline = deadline
         @clock = clock
         @question = question
         @history_size = history.size
@@ -38,9 +45,13 @@ module TinyAgent
       end
 
       def call
+        @ends_at = clock.call + @deadline
+        return timed_out if time_left <= 0
         response = send_message
         while expecting_tool?(response) && turns < max_calls
+          return timed_out if time_left <= 0
           add_tool_turn(response, response.tool_calls.map { |call| run_tool(call) })
+          return timed_out if time_left <= 0
           response = send_message
         end
         conclude(response)
@@ -52,8 +63,13 @@ module TinyAgent
 
       def send_message
         @turns += 1
-        llm.chat(messages:, tools: toolbox.definitions)
+        llm.chat(messages:, tools: toolbox.definitions, timeout: time_left)
       end
+
+      # Seconds until the deadline; zero or less once it has passed.
+      def time_left = @ends_at - clock.call
+
+      def timed_out = Result.new(status: :timed_out, text: "")
 
       def run_tool(call)
         toolbox.find(call.name).result_for(call).capped(MAX_RESULT_BYTES)

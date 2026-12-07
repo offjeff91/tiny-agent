@@ -59,6 +59,14 @@ class ConfigurationTest < Minitest::Test
     assert_equal 1, llm.requests.size
   end
 
+  def test_deadline_reaches_the_agent
+    llm = FakeLLM.new(FakeLLM.text("Hello"))
+    TinyAgent.configure(llm:, deadline: 0)
+
+    assert_equal :timed_out, TinyAgent.agent.ask("Hi").status
+    assert_empty llm.requests
+  end
+
   def test_the_agent_offers_every_tool_in_the_tools_module
     Object.const_set(:Tools, TestTools)
     llm = FakeLLM.new(FakeLLM.text("Hello"))

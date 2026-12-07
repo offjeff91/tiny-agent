@@ -32,6 +32,12 @@ class AgentTest < Minitest::Test
     assert_equal 6, @llm.requests.size
   end
 
+  def test_deadline_defaults_to_75_seconds
+    agent_with(FakeLLM.text("Hello")).ask("Hi")
+
+    assert_in_delta 75, @llm.requests.first[:timeout], 1
+  end
+
   def test_max_calls_sets_the_limit
     assert_equal :turn_limit, agent_with(*endless_tool_calls(3), max_calls: 2).ask("Loop").status
     assert_equal 2, @llm.requests.size
@@ -88,6 +94,14 @@ class AgentTest < Minitest::Test
     agent.ask("How are you?")
 
     assert_equal [user("Hi"), answer("Hello"), user("How are you?")], @llm.requests[2][:messages]
+  end
+
+  def test_keep_leaves_out_a_question_that_ran_out_of_time
+    agent = agent_with(FakeLLM.text("Hello"), keep: true, deadline: 0)
+
+    assert_equal :timed_out, agent.ask("Hi").status
+    assert_empty agent.messages
+    assert_empty @llm.requests
   end
 
   def test_keep_after_a_turn_limit_goes_on_from_the_last_good_answer

@@ -10,10 +10,19 @@ class RunTest < Minitest::Test
     @toolbox = TinyAgent::Toolbox.new([@echo, TestTools::Boom.new])
   end
 
-  def run_with(*responses, history: [], max_calls: 6)
-    @llm = FakeLLM.new(*responses)
-    TinyAgent::Agent::Run.new("Hi", llm: @llm, toolbox: @toolbox, max_calls:, history:, clock: FakeClock.new)
+  def run_with(*responses, history: [], max_calls: 6, deadline: 75, clock: FakeClock.new, &on_call)
+    @llm = FakeLLM.new(*responses, &on_call)
+    TinyAgent::Agent::Run.new("Hi", llm: @llm, toolbox: @toolbox, max_calls:, deadline:, history:, clock:)
   end
+
+  # A clock that stands still, and a run whose every model call takes
+  # seconds on it.
+  def run_taking(seconds, *responses, deadline: 75)
+    clock = FakeClock.new(step: 0)
+    run_with(*responses, deadline:, clock:) { clock.advance(seconds) }
+  end
+
+  def echo_call(id) = FakeLLM.tool_use(FakeLLM.call(id, "echo", {word: id}))
 
   def usage(input, output) = TinyAgent::Usage.new(input_tokens: input, output_tokens: output)
 
@@ -84,6 +93,37 @@ class RunTest < Minitest::Test
     assert_equal 12_000, sent_on(2).last[:results].first.content.bytesize
   end
 
+  def test_each_model_call_gets_the_time_left_until_the_deadline
+    run = run_taking(30, echo_call("a"), echo_call("b"), echo_call("c"), FakeLLM.text("Done"))
+
+    assert_equal TinyAgent::Result.new(status: :timed_out, text: ""), run.call
+    assert_equal [75.0, 45.0, 15.0], @llm.requests.map { |request| request[:timeout] }
+  end
+
+  def test_past_the_deadline_the_tools_asked_for_are_not_run
+    run = run_taking(80, echo_call("a"), FakeLLM.text("Done"))
+
+    assert_equal :timed_out, run.call.status
+    assert_equal 1, @llm.requests.size
+    assert_empty @echo.inputs
+  end
+
+  def test_a_deadline_already_spent_calls_no_model
+    run = run_taking(0, FakeLLM.text("Hello"), deadline: 0)
+
+    assert_equal :timed_out, run.call.status
+    assert_empty @llm.requests
+  end
+
+  def test_a_quick_question_is_not_changed_by_the_deadline
+    run = run_taking(1, echo_call("a"), FakeLLM.text("Done"))
+
+    assert_equal TinyAgent::Result.new(status: :ok, text: "Done"), run.call
+    assert_equal 2, run.turns
+    assert_equal ["a"], @echo.inputs.map { |input| input[:word] }
+    assert_equal [75.0, 74.0], @llm.requests.map { |request| request[:timeout] }
+  end
+
   def test_answers_every_tool_call_of_one_response_in_one_message
     run_with(
       FakeLLM.tool_use(FakeLLM.call("toolu_1", "echo", {word: "a"}), FakeLLM.call("toolu_2", "echo", {word: "b"})),
@@ -144,8 +184,10 @@ class RunTest < Minitest::Test
 
     run.call
 
+    # FakeClock moves 0.5 s on every read, the deadline's reads included:
+    # a model call reads it once more, for the time left.
     first, tool, last = run.story.told.steps
-    assert_equal [:send_message, [], "Let me check.", 0.5], [first.name, first.args, first.value.text, first.duration]
+    assert_equal [:send_message, [], "Let me check.", 1.0], [first.name, first.args, first.value.text, first.duration]
     assert_equal [:run_tool, [call], "echo a", 0.5], [tool.name, tool.args, tool.value.content, tool.duration]
     assert_equal ["Done", usage(150, 10)], [last.value.text, last.value.usage]
   end
@@ -160,7 +202,7 @@ class RunTest < Minitest::Test
     assert_equal "Hi", trace.question
     assert_equal :ok, trace.status
     assert_equal Time.utc(2026, 12, 4, 10, 0, 0), trace.started_at
-    assert_equal 1.5, trace.duration
+    assert_equal 3.0, trace.duration # six reads of a clock that moves 0.5 s on each
     assert_equal [1_000, 100], [trace.usage.input_tokens, trace.usage.output_tokens]
     assert_in_delta 0.0045, trace.usage.cost
   end
@@ -196,7 +238,7 @@ class RunTest < Minitest::Test
   def test_a_model_call_that_raises_is_recorded_and_raised_again
     llm = Object.new
     def llm.chat(**) = raise(IOError, "connection reset")
-    run = TinyAgent::Agent::Run.new("Hi", llm:, toolbox: @toolbox, max_calls: 6, clock: FakeClock.new)
+    run = TinyAgent::Agent::Run.new("Hi", llm:, toolbox: @toolbox, max_calls: 6, deadline: 75, clock: FakeClock.new)
 
     heard = Storytelling.listen { assert_raises(IOError) { run.call } }
     assert_equal [run.story.told], heard

@@ -5,7 +5,7 @@ module TinyAgent
   # With keep: true the agent keeps the history, like a chat: each question is
   # sent after the earlier questions and answers, so "And on groceries?"
   # makes sense after "How much did I spend on rent?". Only questions that
-  # end :ok enter the history: a truncated, refused or cut-off question is
+  # end :ok enter the history: a truncated, refused, cut-off or timed-out question is
   # dropped, so the history never ends with tool calls that have no results.
   # Such an agent holds state, so use one per chat. Without keep,
   # every question starts from nothing and the agent holds no state.
@@ -18,10 +18,12 @@ module TinyAgent
     attr_reader :messages
 
     # max_calls is a safety net only: a normal question ends with stop :done.
-    def initialize(llm:, toolbox: Toolbox.new([]), max_calls: 6, keep: false)
+    # deadline is the seconds one question may take in all.
+    def initialize(llm:, toolbox: Toolbox.new([]), max_calls: 6, deadline: 75, keep: false)
       @llm = llm
       @toolbox = toolbox
       @max_calls = max_calls
+      @deadline = deadline
       @keep = keep
       @messages = []
     end
@@ -29,7 +31,7 @@ module TinyAgent
     # A Run for one question, not started yet. Call it, then read its
     # messages and turns to see what happened.
     def run(question, history: [])
-      Run.new(question, llm:, toolbox:, max_calls:, history:)
+      Run.new(question, llm:, toolbox:, max_calls:, deadline:, history:)
     end
 
     def ask(question)
@@ -41,6 +43,6 @@ module TinyAgent
 
     private
 
-    attr_reader :llm, :toolbox, :max_calls, :keep
+    attr_reader :llm, :toolbox, :max_calls, :deadline, :keep
   end
 end
