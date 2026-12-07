@@ -73,6 +73,7 @@ TinyAgent.configure(
   model: "claude-sonnet-5-5",         # required, no default
   max_tokens: 16_000,                 # default: 16_000
   max_calls: 6,                       # default: 6
+  deadline: 75,                       # default: 75 seconds per question
   pricing: {input_tokens: 3.0, output_tokens: 15.0} # default: none, no costs
 )
 ```
@@ -104,7 +105,8 @@ Without that require, the agent answers the same and tells nothing: no
 | `max_tokens` | `16_000` | the Anthropic adapter | The most tokens one reply may use. A reply that hits it ends the question as `:truncated`. |
 | `max_calls` | `6` | `Agent::Run` | The most model calls for one question. A question that needs more ends as `:turn_limit`. |
 | tool result size | `12_000` bytes | `Agent::Run` | The most bytes of one tool result sent to the model; a longer one is cut and ends with `[cut: showing the first 12000 of N bytes]`. The constant `Agent::Run::MAX_RESULT_BYTES`, not configurable yet. |
-| `llm` | none | `TinyAgent.configure` | An adapter already built, used instead of `provider`. Meant for tests. Only `max_calls` may go with it. |
+| `deadline` | `75` | `Agent::Run` | The seconds one question may take in all: every model call and tool run together. Each model call gets the time left as its timeout; with none left, the question ends as `:timed_out`. See [Limits of the deadline](#limits-of-the-deadline). |
+| `llm` | none | `TinyAgent.configure` | An adapter already built, used instead of `provider`. Meant for tests. Only `max_calls`, `deadline` and `pricing` may go with it. |
 | `pricing` | none | `Usage#cost` | What you pay per million input and output tokens, keyed like `Usage`: `input_tokens`, `output_tokens`. Without it, stories have no cost. |
 | `log` (Storytelling) | `false` | `Recorders::Log` | `true` writes the [story](#seeing-what-happened) of each question to `logger`. |
 | `logger` (Storytelling) | `Logger.new($stdout)`; `Rails.logger` in Rails | `Recorders::Log` | Where `log` writes. |
@@ -112,7 +114,7 @@ Without that require, the agent answers the same and tells nothing: no
 | `keep_for` (Storytelling) | none | `Recorders::JsonLines` | Days to keep saved questions. Older ones are deleted on the next save. Needs `file`. |
 | `recorders` (Storytelling) | `[]` | the script, when each question ends | More recorders: any objects with `record(told)`. |
 
-`configure` keeps `max_calls` for itself and passes every
+`configure` keeps `max_calls`, `deadline` and `pricing` for itself and passes every
 other key to the adapter, so a key the adapter does not take, such as a typo, raises an
 `ArgumentError` at boot.
 
@@ -202,6 +204,7 @@ result = TinyAgent.agent.ask("How much did I spend on rent?")
 | `:truncated` | The answer hit `max_tokens`. No tools ran. | The partial answer. |
 | `:refused` | The model declined to answer. | `""` |
 | `:turn_limit` | The model still wanted tools after `max_calls` calls. | `""` |
+| `:timed_out` | The `deadline` passed before the next step. Tools the last reply asked for did not run. | `""` |
 | `:unexpected_stop` | The model stopped for a reason the gem does not know. | `""` |
 
 `TinyAgent.agent` builds an `Agent` with the configured adapter and the
@@ -398,6 +401,7 @@ shared:
   model: claude-sonnet-5-5
   max_tokens: 16000
   max_calls: 6
+  deadline: 75
   pricing:
     input_tokens: 3.0
     output_tokens: 15.0
@@ -636,7 +640,7 @@ instead, with `ANTHROPIC_API_KEY` set; that one costs tokens.
 
 | Method | Returns |
 |---|---|
-| `configure(provider:, max_calls: 6, **provider_options)`, or `llm:` instead of `provider:` and its options | Sets up the gem. See [Configuration](#configuration). |
+| `configure(provider:, max_calls: 6, deadline: 75, pricing: nil, **provider_options)`, or `llm:` instead of `provider:` and its options | Sets up the gem. See [Configuration](#configuration). |
 | `agent(keep: false)` | A new `Agent` with the configured adapter and the current tools. |
 | `narrate { ... }` | A narration of every question asked in the block: `stories` (each question's text), `value`, `duration`, `total(:usage)` (and its `.cost`), `to_s`. Made by the script, after `require "tiny_agent/storytelling"`. |
 | `Storytelling.configure(TinyAgent, log: false, logger: nil, file: nil, keep_for: nil, recorders: [])` | How questions are logged and saved; from the storytelling gem, once the script is required. |
@@ -647,7 +651,7 @@ instead, with `ANTHROPIC_API_KEY` set; that one costs tokens.
 
 | Method | Returns |
 |---|---|
-| `new(llm:, toolbox: Toolbox.new([]), max_calls: 6, keep: false)` | An agent. `llm` is any object with `chat(messages:, tools:)` returning a `Response`. |
+| `new(llm:, toolbox: Toolbox.new([]), max_calls: 6, deadline: 75, keep: false)` | An agent. `llm` is any object with `chat(messages:, tools:, timeout:)` returning a `Response`; `timeout` is the seconds left for that call. |
 | `ask(question)` | A `Result`. With `keep: true`, the question is sent after `messages`, and it and its answer are added to `messages` when the status is `:ok`. Hands the story's record to every recorder, also when the question raises. |
 | `run(question, history: [])` | An `Agent::Run`, not started. `history` is earlier messages to send before the question. |
 | `messages` | The conversation's history, an array of message hashes. Always empty without `keep: true`. |
@@ -704,7 +708,7 @@ Every message in a history is one of three hashes:
 | Name | What it is |
 |---|---|
 | `Providers.build(name, **options)` | Builds the adapter for `name`. |
-| `Providers::Anthropic.new(model:, max_tokens: 16_000, api_key: nil, client: nil)` | The Anthropic adapter. `client` is for tests: anything with `messages.create`; with it, no key is needed. |
+| `Providers::Anthropic.new(model:, max_tokens: 16_000, api_key: nil, client: nil)` | The Anthropic adapter. `client` is for tests: anything with `messages.create`; with it, no key is needed. `chat(..., timeout:)` sends `request_options: {timeout:, max_retries: 0}`: the SDK's limit is per attempt and it retries twice by default, so retries are off and one call cannot outlast the time left. |
 | `UnknownProvider`, `MissingDependency`, `MissingApiKey` | The errors in [Errors at boot](#errors-at-boot). |
 
 ## How it works
@@ -734,10 +738,12 @@ Read the files in this order; each builds on the previous ones.
 ```
 ask(question)
   └─ Run.new(question, history)             messages = history + [user question]
-       ├─ llm.chat(messages, tools) ──────▶ Response
+       ├─ no time left before the deadline? ─▶ Result :timed_out
+       ├─ llm.chat(messages, tools, timeout: time left) ──▶ Response
        │
        ├─ response.stop == :tool_use and calls < max_calls ?
-       │     yes ─▶ run each ToolCall ─▶ ToolResult
+       │     yes ─▶ no time left? ─▶ Result :timed_out, no tools run
+       │            run each ToolCall ─▶ ToolResult
        │            record assistant + tool messages
        │            └─ back to llm.chat
        │     no  ─▶ still :tool_use ?   yes ─▶ Result :turn_limit
@@ -751,9 +757,13 @@ in it:
 
 ```ruby
 def call
+  @ends_at = clock.call + @deadline
+  return timed_out if time_left <= 0
   response = send_message
   while expecting_tool?(response) && turns < max_calls
+    return timed_out if time_left <= 0
     add_tool_turn(response, response.tool_calls.map { |call| run_tool(call) })
+    return timed_out if time_left <= 0
     response = send_message
   end
   conclude(response)
@@ -837,9 +847,21 @@ is part of the `while` condition and not an early `return`.
 | The reply was cut off by the token limit | `Result.from` | `:truncated`, with the partial text. No tools run. |
 | The model refused | `Result.from` | `:refused`. |
 | The model keeps asking for tools | `Agent::Run` | `:turn_limit` after `max_calls` calls (6 by default). |
+| The question takes too long | `Agent::Run` | `:timed_out` once `deadline` (75 s by default) has passed, checked before each step; no further model call or tool runs. Not kept in a conversation's history. |
 | A tool returns a huge result | `Agent::Run`, with `ToolResult#capped` | Cut at 12,000 bytes (`Agent::Run::MAX_RESULT_BYTES`, not configurable yet), with a note telling the model it is partial; the loop continues. |
 | The adapter raises (network, rate limit) | `narrate` in `Agent::Run` records it and re-raises | The story ends `:error` with the message and is recorded; the caller gets the exception. |
 | A recorder raises | `Agent#ask` | A warning; the answer is returned anyway. |
+
+### Limits of the deadline
+
+- **A slow tool is not stopped.** The deadline is checked only between
+  steps: a tool that takes a minute runs for that minute, and the question
+  ends `:timed_out` after it.
+- **The deadline is measured by our clock.** A model call is given the time
+  left as its timeout, but the SDK gives up on its own schedule, so a call
+  can run a little past the deadline before it fails. A call the SDK gives
+  up on raises its timeout error: that question ends `:error`, not
+  `:timed_out`, like any other failed model call.
 
 ### Design decisions worth discussing
 
