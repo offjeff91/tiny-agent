@@ -775,7 +775,7 @@ Read the files in this order; each builds on the previous ones.
 | `lib/tiny_agent/agent.rb` | The configuration: adapter, tools, limits, and whether questions share a history. Builds a run per question and hands its story to the recorders. |
 | `lib/tiny_agent/usage.rb` | Tokens as the provider reports them in each `Response`. |
 | `lib/tiny_agent/storytelling/run.rb` | **Everything told, in one script.** Which method of `Run` is the story, which are its steps, what each response, tool result and status reads like. |
-| `lib/tiny_agent/providers/anthropic.rb` | An adapter: translates the gem's messages and tool definitions to the Anthropic Messages API, and the reply back. |
+| `lib/tiny_agent/providers/anthropic.rb`, `anthropic/` | An adapter: `Request` translates the gem's messages and tool definitions to the Anthropic Messages API, `Reply` the reply back, `Failures` the SDK's errors to the gem's. |
 | `lib/tiny_agent/providers.rb` | A factory that picks an adapter by name, and loads its SDK only when used. |
 | `lib/tiny_agent/configuration.rb`, `railtie.rb` | Wiring for apps, including Rails. |
 | `lib/generators/tiny_agent/tool/` | The Rails generator and its templates. |
