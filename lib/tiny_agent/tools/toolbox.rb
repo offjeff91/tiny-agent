@@ -1,10 +1,6 @@
 module TinyAgent
-  # Holds the tools the model may use and finds them by name.
   class Toolbox
-    # A toolbox with every Tool subclass defined directly in namespace, sorted
-    # by tool name, so an app adds a tool by defining a class there and nothing
-    # else. Each one is built with new and no arguments. The classes must
-    # already be loaded: with Zeitwerk, eager load the namespace first.
+    # Every Tool subclass already loaded in namespace, sorted by name.
     def self.from_namespace(namespace)
       classes = namespace.constants.map { |constant| namespace.const_get(constant) }
       tools = classes.select { |klass| klass.is_a?(Class) && klass < Tool }.map(&:new)
@@ -19,7 +15,6 @@ module TinyAgent
       @tools.values.map(&:definition)
     end
 
-    # Never returns nil: an unknown name gives a MissingTool.
     def find(name)
       @tools.fetch(name) { MissingTool.new(name) }
     end

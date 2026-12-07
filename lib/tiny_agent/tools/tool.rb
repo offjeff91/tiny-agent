@@ -1,7 +1,5 @@
 module TinyAgent
-  # Abstract base class for the tools the model may use. A subclass defines
-  # name, description, input_schema and call(input); Tool turns them into the
-  # definition handed to the provider and into the ToolResult sent back.
+  # A subclass defines name, description, input_schema and call(input).
   class Tool
     %w[name description input_schema].each do |method|
       define_method(method) do
@@ -17,10 +15,8 @@ module TinyAgent
       {name: name, description: description, input_schema: input_schema}
     end
 
-    # Runs the tool for one ToolCall and answers with a ToolResult.
-    # If call raises, the error goes back to the model as an error result.
-    # NotImplementedError is not a StandardError, so a subclass that forgot
-    # to define call still fails loudly instead of reaching the model.
+    # An error goes back to the model. NotImplementedError is not a
+    # StandardError, so a missing call still fails loudly.
     def result_for(tool_call)
       ToolResult.new(tool_call_id: tool_call.id, content: call(tool_call.input).to_s)
     rescue => e

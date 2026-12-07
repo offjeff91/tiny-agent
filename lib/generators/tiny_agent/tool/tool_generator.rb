@@ -2,24 +2,11 @@ require "rails/generators"
 
 module TinyAgent
   module Generators
-    # Creates a Tool subclass and its test in a Rails app:
-    #
-    #   bin/rails generate tiny_agent:tool get_category_total
     #   bin/rails generate tiny_agent:tool get_category_total \
-    #     --description "Total spent in one category." \
-    #     --params "category_id:integer:required:Id returned by find_category" "note:string"
+    #     --params "category_id:integer:required:Id returned by find_category"
     #
-    # Each parameter is name:type[:required][:description]. Leave the third
-    # part empty to give a description to an optional parameter:
-    # "note:string::Free text". The description may contain colons.
-    #
-    # The tool goes to app/models/tools/, the Tools module where tiny_agent
-    # looks for tools by convention.
-    #
-    # Whatever is not given as an option is asked in the terminal. Without a
-    # terminal (a script, CI) nothing is asked and placeholders are used.
-    #
-    # Only rails generate loads this file, so tiny_agent itself never needs Rails.
+    # A parameter is name:type[:required][:description]. What is not given is
+    # asked in the terminal; without one, placeholders are used.
     class ToolGenerator < Rails::Generators::NamedBase
       TYPES = %w[string integer number boolean]
       PARAM_NAME = /\A[a-z_][a-z0-9_]*\z/
@@ -105,7 +92,6 @@ module TinyAgent
         "#{source}}"
       end
 
-      # A parameter without a description leaves the key out.
       def property_source(param)
         return %({type: "#{param[:type]}"}) if param[:description].empty?
         %({type: "#{param[:type]}", description: #{param[:description].inspect}})

@@ -1,7 +1,6 @@
 module TinyAgent
-  # Provider adapters, and a factory so the app can pick one by name from
-  # its own configuration. Each adapter loads its SDK only when it is built,
-  # so tiny_agent depends on no provider gem; the app adds the one it uses.
+  # Picks an adapter by name. Each loads its SDK only when built, so the gem
+  # depends on none.
   module Providers
     class UnknownProvider < ArgumentError; end
 
@@ -9,10 +8,7 @@ module TinyAgent
 
     class MissingApiKey < StandardError; end
 
-    # What an adapter raises when the provider is busy for now: too many
-    # requests, or overloaded. Asking again a little later may work, so the
-    # run does, within the deadline. retry_after is the seconds the provider
-    # asked to wait, or nil when it did not say.
+    # The provider is busy for now; retry_after is the wait it asked for, if any.
     class Busy < StandardError
       attr_reader :retry_after
 

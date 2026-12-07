@@ -1,9 +1,7 @@
 module TinyAgent
   class Agent
     class Run
-      # Each tool result is cut to MAX_RESULT_BYTES before the model sees it,
-      # with a note that it was cut. Every result is sent again on each later
-      # call of the question, so its size is paid for more than once.
+      # Every result is resent on each later call, so its size is paid again.
       module ResultCap
         MAX_RESULT_BYTES = 12_000
 

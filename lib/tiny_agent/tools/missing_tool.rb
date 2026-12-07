@@ -1,7 +1,5 @@
 module TinyAgent
-  # What Toolbox#find returns for a name it does not hold, so the caller
-  # always gets a tool. Calling it fails, and result_for turns that failure
-  # into an error result for the model.
+  # Null Object: a tool name the model made up gets an error result.
   class MissingTool < Tool
     attr_reader :name
 

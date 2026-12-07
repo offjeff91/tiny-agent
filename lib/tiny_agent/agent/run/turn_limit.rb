@@ -1,9 +1,7 @@
 module TinyAgent
   class Agent
     class Run
-      # At most limits.max_calls model calls for one question. A model that still
-      # wants tools after the last one ends the question :turn_limit, and the
-      # tools it asked for do not run.
+      # A model still asking for tools after max_calls calls ends :turn_limit.
       module TurnLimit
         private
 
