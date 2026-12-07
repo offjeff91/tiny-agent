@@ -268,10 +268,10 @@ Question: "What is my balance?"
 Answer: "Your balance is 1,032.40."
 
 1. Asked the model (301 ms, 620 tokens in, 30 out). It asked to run get_balance.
-2. Ran get_balance {} (0 ms): 1032.4
+2. Ran get_balance (0 ms).
 3. Asked the model (301 ms, 663 tokens in, 22 out). It answered: "Your balance is 1,032.40."
 
-Took 602 ms; model calls: 2, tool runs: 1, tokens: 1,283 in, 52 out, cost: $0.0046.
+Took 602 ms; model calls: 2, tool turns: 1, tokens: 1,283 in, 52 out, cost: $0.0046.
 ```
 
 The last line, the footer, sums the question up; the cost appears in it
@@ -733,7 +733,7 @@ message is built, and a field the role does not have raises
 |---|---|
 | `Tool` | `name`, `description`, `input_schema`, `call(input)` to define; `definition` (the gem's hash, `{name:, description:, input_schema:}`, which each adapter translates to its API) and `result_for(tool_call)` (a `ToolResult`, never raises a `StandardError`). |
 | `MissingTool` | A `Tool` for a name the model made up; its `call` raises `unknown tool <name>`. |
-| `Toolbox` | `Toolbox.from_namespace(Tools)`, `new(tools)`, `definitions`, `find(name)` (a `MissingTool` when not found). |
+| `Toolbox` | `Toolbox.from_namespace(Tools)`, `new(tools)`, `definitions`, `find(name)` (a `MissingTool` when not found), `run(call)` (its `ToolResult`), `run_all(calls)` (one result per call, in order). |
 
 ### Providers
 
@@ -804,7 +804,7 @@ end
 
 Each limit is a module in `lib/tiny_agent/agent/run/`, prepended to
 `Run`: it sits in front of the class, so it wraps one of the loop's hooks
-(`ask_model`, `chat`, `run_tools`, `run_tool`), does its part and calls
+(`ask_model`, `chat`, `run_tools`), does its part and calls
 `super`; to end the question it calls `stop(status)`:
 
 ```ruby
@@ -831,7 +831,7 @@ Each one is tested alone, in `test/run/`, over a stand-in for what it wraps.
 | `Run::Deadline` | `call`, `ask_model`, `run_tools`, `chat` | Starts the clock; ends `:timed_out` before a step with no time left; sends the time left as each call's `timeout`. |
 | `Run::BusyRetry` | `chat` | Asks a busy model again (`Providers::Busy`), up to twice, within the deadline. |
 | `Run::TurnLimit` | `run_tools` | Ends `:turn_limit` when the model still wants tools after `max_calls` calls. |
-| `Run::ResultCap` | `run_tool` | Cuts each tool result with `ToolResult#capped`. |
+| `Run::ResultCap` | `run_tools` | Cuts each tool result of the turn with `ToolResult#capped`. |
 
 `Run.ancestors` shows them, in the order they run. A new limit is a new
 module and one `prepend` line; the loop does not change.
@@ -849,10 +849,10 @@ Storytelling.tell TinyAgent::Agent::Run do
     footer: true do                   #   footer:        the lines below them
     ending by: :status                #   ending by status:   how it ended
 
-    step :ask_model, by: :stop     #   ask_model:  by stop:
-    step :run_tool, by: :error        #   run_tool:      by error:
+    step :ask_model, by: :stop        #   ask_model:     by stop:
+    step :run_tools                   #   run_tools:     one line per tool turn
 
-    total_of ask_model: :usage     #                  usage: every model call's tokens
+    total_of ask_model: :usage        #                  usage: every model call's tokens
   end
 end
 ```
@@ -866,9 +866,7 @@ call:
   ask_model:
     by stop:
       done: 'Asked the model (%{took}, ...). It answered: "%{text}"'
-  run_tool:
-    by error:
-      "true": "Ran %{args.name} %{args.input} (%{took}). It failed: %{content}"
+  run_tools: "Ran %{args.tool_calls.name} (%{took})."
 narration:
   last line: "In total: ..."
   when none: "No questions were asked."
@@ -888,12 +886,12 @@ Each `%{...}` is filled from what that method returned (the `Result`, the
 `Storytelling.explain(TinyAgent::Agent::Run)` prints all of this from the
 script itself.
 
-`tell` checks that `call`, `ask_model` and `run_tool` exist, then
+`tell` checks that `call`, `ask_model` and `run_tools` exist, then
 wraps them from outside (a prepended module, `Run::Narrated`). Calling
 `call` starts a record behind the story (a hidden `Run::Told`) with the
 fields read from the run's `@question` and `@history_size`, runs the loop, then notes how it
 ended: its value, or the error, raised again so the caller still gets it.
-Either way it then publishes it. Each `ask_model` and `run_tool` is
+Either way it then publishes it. Each `ask_model` and `run_tools` is
 timed and kept with its raw value; the YAML turns them into words only
 when someone reads `run.story`, so a question read back from the file
 tells the same story. `run.story` is `nil` until `call` starts.

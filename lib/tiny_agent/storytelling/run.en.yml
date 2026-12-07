@@ -7,7 +7,7 @@ call:
     - "%{ending}"
 
   footer:
-    - "[Took %{took}; ]model calls: %{calls.ask_model}, tool runs: %{calls.run_tool}[, tokens: %{chronicle.usage.input_tokens} in, %{chronicle.usage.output_tokens} out][, cost: $%{chronicle.usage.cost}]."
+    - "[Took %{took}; ]model calls: %{calls.ask_model}, tool turns: %{calls.run_tools}[, tokens: %{chronicle.usage.input_tokens} in, %{chronicle.usage.output_tokens} out][, cost: $%{chronicle.usage.cost}]."
 
   ending by status:
     ok: 'Answer: "%{text}"'
@@ -27,10 +27,7 @@ call:
       refused: "Asked the model (%{took}). It refused."
       other: "Asked the model (%{took}). It stopped for a reason the gem does not know."
 
-  run_tool:
-    by error:
-      "false": "Ran %{args.name} %{args.input} (%{took}): %{content}"
-      "true": "Ran %{args.name} %{args.input} (%{took}). It failed: %{content}"
+  run_tools: "Ran %{args.tool_calls.name} (%{took})."
 
 narration:
   last line: "In total: questions: %{count}, %{took}, tokens: %{total.usage.input_tokens} in, %{total.usage.output_tokens} out[, cost: $%{total.usage.cost}]."

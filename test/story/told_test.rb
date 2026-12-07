@@ -22,7 +22,7 @@ class ToldTest < Minitest::Test
   def test_keeps_each_call_with_its_raw_value
     trace = finished_trace
 
-    assert_equal [:ask_model, :run_tool, :ask_model], trace.steps.map(&:name)
+    assert_equal [:ask_model, :run_tools, :ask_model], trace.steps.map(&:name)
     assert_equal "900.00", trace.steps.last.value.text
   end
 

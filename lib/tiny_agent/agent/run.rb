@@ -2,7 +2,7 @@ module TinyAgent
   class Agent
     # One question: ask the model, run the tools it asks for, repeat until it
     # answers. Each limit, in run/, wraps one of the hooks below: ask_model,
-    # chat, run_tools, run_tool.
+    # chat, run_tools.
     class Run
       extend Forwardable
 
@@ -46,9 +46,7 @@ module TinyAgent
 
       def chat(**options) = llm.chat(messages:, tools: toolbox.definitions, **options)
 
-      def run_tools(response) = response.tool_calls.map { |call| run_tool(call) }
-
-      def run_tool(call) = toolbox.find(call.name).result_for(call)
+      def run_tools(response) = toolbox.run_all(response.tool_calls)
 
       def stop(status) = throw(:stop, Result.new(status:, text: ""))
 

@@ -5,7 +5,7 @@ Storytelling.tell TinyAgent::Agent::Run do
     ending by: :status
 
     step :ask_model, by: :stop
-    step :run_tool, by: :error
+    step :run_tools
 
     total_of ask_model: :usage
   end
