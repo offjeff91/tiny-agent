@@ -50,6 +50,7 @@ require "tiny_agent"
 
 module Tools
   class GetBalance < TinyAgent::Tool
+    def read_only? = true
     def name = "get_balance"
     def description = "The user's current balance."
     def input_schema = {type: "object", properties: {}}
@@ -145,10 +146,11 @@ That module is the convention: there is nothing to register. Every
 in order of tool name. An app with no `Tools` module gets an agent with no
 tools.
 
-A tool defines four methods:
+A tool defines four methods, and says whether it only reads:
 
 | Method | Returns | Used for |
 |---|---|---|
+| `read_only?` | `true` for a tool that only reads | Without it the tool writes: the model can only propose it (see [Tools that write](#tools-that-write)). |
 | `name` | String, snake_case | What the model calls the tool by. |
 | `description` | String | What the model reads to decide when to use it. Write it for the model. |
 | `input_schema` | Hash, a JSON Schema object | The parameters the model must send. |
@@ -159,6 +161,7 @@ module Tools
   class GetCategoryTotal < TinyAgent::Tool
     TOTALS = {7 => 132.40, 3 => 900.00}
 
+    def read_only? = true
     def name = "get_category_total"
     def description = "Total spent in one category, given the category id."
 
@@ -188,6 +191,62 @@ Rules worth knowing:
   stops the question, because the bug is in your code.
 - **An unknown tool name** (one the model made up) also becomes an error
   result: `Error: unknown tool <name>`.
+- **Only declared input arrives.** Keys the model sends that `input_schema`
+  does not list under `properties` are dropped before `call`, or before a
+  proposal: a `user_id` or `admin: true` the model made up never reaches it.
+
+### Tools that write
+
+A tool that changes data (creates, deletes, sends, pays) never runs from
+the model. When the model asks for it, the loop makes a `Proposal`, with
+the tool's name, the input and the question's owner, and the model reads,
+in place of a result, that the proposal was created, that nothing has
+changed yet, and that the user must confirm it. Without that text the
+model would tell the user it was done. The app shows the proposal; only
+after the user confirms does the app run it, with `TinyAgent::Confirmation`.
+
+This is control flow, not an instruction in the prompt: there is no path
+of code from the model to a write. The loop reaches tools through one
+method, `Toolbox#run`, and for a tool that writes it returns before the
+line that runs one:
+
+```ruby
+def run(call, owner: nil)
+  tool = find(call.name)
+  call = call.with(input: tool.permitted(call.input))
+  return propose(tool, call, owner) unless tool.read_only?
+  tool.result_for(call)
+end
+```
+
+Nothing in `Run`, `Agent` or `Toolbox` names `Confirmation`; a test reads
+their source to make sure.
+
+A tool writes unless it says `read_only? = true`: forgetting to say so
+makes a reading tool ask for confirmation, which is a nuisance; the other
+way round, a forgotten write would run at once. A tool that writes defines:
+
+| Method | Used for |
+|---|---|
+| `call(input, owner:)` | The work, run only by `Confirmation`. `owner` is who confirmed. |
+| `owns?(input, owner:)` | Whether what `input` points at belongs to `owner`. Asked when the model proposes (a target that is not the owner's gives the model an error, and no proposal) and again just before it runs, since the data may have changed in between. Defaults to `true`: define it whenever `input` points at something owned. |
+
+```ruby
+module Tools
+  class DeleteExpense < TinyAgent::Tool
+    def name = "delete_expense"
+    def description = "Deletes one of the user's expenses, by its id."
+    def input_schema = {type: "object", properties: {id: {type: "integer"}}, required: ["id"]}
+
+    def owns?(input, owner:) = Expense.exists?(id: input[:id], user_id: owner)
+
+    def call(input, owner:)
+      Expense.where(id: input[:id], user_id: owner).destroy_all
+      "Deleted expense #{input[:id]}."
+    end
+  end
+end
+```
 
 In Rails, [the generator](#the-tool-generator) writes the skeleton for you.
 
@@ -199,11 +258,15 @@ In Rails, [the generator](#the-tool-generator) writes the skeleton for you.
 result = TinyAgent.agent.ask("How much did I spend on rent?")
 ```
 
-`ask` returns a `TinyAgent::Result` with `status`, `text` and, for a provider failure, `failure`:
+`ask(question, owner:)` returns a `TinyAgent::Result` with `status`, `text`,
+`proposals` (the writes the model proposed, see [Confirming a
+proposal](#confirming-a-proposal)) and, for a provider failure, `failure`.
+`owner` is who the question is asked for, such as the signed-in user's id:
+the app gives it, never the model.
 
 | `status` | Meaning | `text` |
 |---|---|---|
-| `:ok` | The model answered. | The answer. |
+| `:ok` | The model answered. The only status that gives `proposals`. | The answer. |
 | `:truncated` | The answer hit `max_tokens`. No tools ran. | The partial answer. |
 | `:refused` | The model declined to answer. | `""` |
 | `:turn_limit` | The model still wanted tools after `max_calls` calls. | `""` |
@@ -225,6 +288,67 @@ run.messages # => the question, each tool turn, and the answer
 run.turns    # => how many times the model was called
 run.story    # => the question told in plain English: every step, its time and tokens (see below)
 ```
+
+### Confirming a proposal
+
+```ruby
+result = TinyAgent.agent.ask("Delete my rent expense", owner: current_user.id)
+result.proposals # => [#<data TinyAgent::Proposal id="p_...", owner=42, tool="delete_expense", input={id: 1}, ...>]
+```
+
+Show each proposal to the user, clearly: what will happen, to what. When
+the user confirms, in a later request:
+
+```ruby
+# store: the one given to TinyAgent.configure(proposals:)
+confirmation = TinyAgent::Confirmation.new(toolbox: TinyAgent::Toolbox.from_namespace(Tools), proposals: store)
+execution = confirmation.call(params[:proposal_id], owner: current_user.id)
+execution.status # => :done, :refused or :failed
+execution.reason # => for :refused: :not_found, :wrong_owner, :already_taken or :not_owned
+execution.text   # => what the tool returned, or a plain sentence when it failed
+```
+
+`call` never raises for these: an action that raised is `:failed` with a
+plain text, and its message goes only to the confirmation's story. It does,
+in order:
+
+1. **Takes** the proposal from the store: only its owner can, and only
+   once. It is marked taken before the action runs, not after, so a second
+   confirmation (a double click, a retried request) finds it taken and the
+   action runs once.
+2. **Asks `owns?` again**, with the input filtered by the schema once more.
+3. **Runs** `call(input, owner:)`.
+
+Only a question that ends `:ok` gives proposals: after a deadline, an error,
+the call limit or a cut-off answer, the user never got the explanation of
+what they would confirm, so its proposals are dropped and never saved.
+
+**Where proposals wait.** The question and the confirmation are two
+requests, so proposals are saved in a store: `TinyAgent::Proposals::Memory`
+by default, one per `TinyAgent.configure`. Plug your own with
+`TinyAgent.configure(..., proposals: store)` or `Agent.new(proposals:)`; a
+store is any object with `save(proposal)` and `take(id, owner:)`, which
+returns the proposal, now taken, or `:not_found`, `:wrong_owner` or
+`:already_taken`. The gem has no database store. In one, `take` is a single
+update guarded by the pending state, which says whether it got the row:
+
+```sql
+UPDATE proposals SET status = 'taken', taken_at = now()
+WHERE id = $1 AND owner_id = $2 AND status = 'pending'
+RETURNING *;
+```
+
+No row back means someone else took it, or it is not this owner's; two
+confirmations at once cannot both get it.
+
+**What this does not solve:**
+
+- The confirmation is only as good as the screen: an app that shows the
+  proposal vaguely gets a user who confirms without knowing what.
+- `Proposals::Memory` lives in one process: it does not work with more
+  than one.
+- Proposals never expire.
+- The most dangerous actions should not be tools at all.
 
 ### A conversation
 
@@ -587,6 +711,11 @@ The generated `call` raises a plain error rather than `NotImplementedError`,
 so a model that calls the tool before you write it gets an error result
 instead of stopping the question.
 
+The generated tool does not say `read_only?`, so it writes: the model can
+only propose it. Add `def read_only? = true` to a tool that only reads, or
+`owns?` and `call(input, owner:)` to one that writes (see [Tools that
+write](#tools-that-write)).
+
 The usual Rails generator options work too: `--pretend` shows what would be
 written, `--force` overwrites, `--skip` keeps existing files, and
 `bin/rails destroy tiny_agent:tool NAME` removes both files.
@@ -625,6 +754,15 @@ for `localhost`; a mock request is for `example.org` by default.
 
 ## Watching it run
 
+[`examples/expenses.rb`](examples/expenses.rb) is household expenses: reading
+the balance and listing expenses run at once; adding or deleting one comes
+back as a proposal, which its console runs only after you type `yes`. It is
+the one place in the repository that calls `Confirmation`.
+
+```
+ruby examples/expenses.rb
+```
+
 [`examples/client.rb`](examples/client.rb) is a budget assistant in the
 terminal, with three tools and a pretend model that picks them by the words
 in the question. It needs no key and calls no API.
@@ -647,7 +785,7 @@ instead, with `ANTHROPIC_API_KEY` set; that one costs tokens.
 
 | Method | Returns |
 |---|---|
-| `configure(provider:, max_calls: 6, deadline: 75, pricing: nil, **provider_options)`, or `llm:` instead of `provider:` and its options | Sets up the gem. See [Configuration](#configuration). |
+| `configure(provider:, max_calls: 6, deadline: 75, pricing: nil, proposals: Proposals::Memory.new, **provider_options)`, or `llm:` instead of `provider:` and its options | Sets up the gem. See [Configuration](#configuration); `proposals` is where every agent saves its proposals. |
 | `agent(keep: false)` | A new `Agent` with the configured adapter and the current tools. |
 | `narrate { ... }` | A narration of every question asked in the block: `stories` (each question's text), `value`, `duration`, `total(:usage)` (and its `.cost`), `to_s`. Made by the script, after `require "tiny_agent/storytelling"`. |
 | `Storytelling.configure(TinyAgent, log: false, logger: nil, file: nil, keep_for: nil, recorders: [])` | How questions are logged and saved; from the storytelling gem, once the script is required. |
@@ -658,9 +796,9 @@ instead, with `ANTHROPIC_API_KEY` set; that one costs tokens.
 
 | Method | Returns |
 |---|---|
-| `new(llm:, toolbox: Toolbox.new([]), keep: false, max_calls: 6, deadline: 75)` | An agent; all but `keep` become its `setup`, a `Run::Setup`, with `max_calls` and `deadline` as its `Limits`. `llm` is any object with `chat(messages:, tools:, timeout:)` returning a `Response`; `timeout` is the seconds left for that call. |
-| `ask(question)` | A `Result`. With `keep: true`, the question is sent after `messages`, and it and its answer are added to `messages` when the status is `:ok`. Hands the story's record to every recorder, also when the question raises. |
-| `run(question, history: History.new)` | An `Agent::Run`, not started. `history` is the earlier messages to send before the question. |
+| `new(llm:, toolbox: Toolbox.new([]), keep: false, proposals: Proposals::Memory.new, max_calls: 6, deadline: 75)` | An agent; all but `keep` and `proposals` become its `setup`, a `Run::Setup`, with `max_calls` and `deadline` as its `Limits`. `llm` is any object with `chat(messages:, tools:, timeout:)` returning a `Response`; `timeout` is the seconds left for that call. |
+| `ask(question, owner: nil)` | A `Result`, asked for `owner`; its proposals are saved in `proposals`. With `keep: true`, the question is sent after `messages`, and it and its answer are added to `messages` when the status is `:ok`. Hands the story's record to every recorder, also when the question raises. |
+| `run(question, history: History.new, owner: nil)` | An `Agent::Run`, not started. `history` is the earlier messages to send before the question. |
 | `history` | The conversation, a `History`. Always empty without `keep: true`. |
 | `messages` | `history.to_a`: its messages, a frozen array. |
 | `setup` | The `Run::Setup` every question of this agent shares. |
@@ -718,11 +856,12 @@ message is built, and a field the role does not have raises
 
 | Type | Fields |
 |---|---|
-| `Result` | `status`, `text`, `failure` (see [the status table](#one-question)); `retryable?`. |
+| `Result` | `status`, `text`, `failure`, `proposals` (see [the status table](#one-question)); `retryable?`. |
+| `Proposal` | `id`, `owner`, `tool`, `input`, `tool_call_id`; `result`, the `ToolResult` the model reads in its place. |
 | `Response` | `stop` (`:done`, `:tool_use`, `:truncated`, `:refused` or `:other`), `text` (default `""`), `tool_calls` (default `[]`), `usage` (default `Usage.none`). What an adapter returns for one model call. |
 | `ToolCall` | `id`, `name`, `input`. One tool the model asked to run. |
 | `ToolResult` | `tool_call_id`, `content`, `error` (default `false`). The answer to one `ToolCall`. |
-| `ToolTurn` | `calls`, `results`; `failed` (any result an error), `capped(max_bytes)`. One tool turn, as `Toolbox#run_all` returns it. |
+| `ToolTurn` | `calls` and `results` (the tools that ran), `proposals` (the writes, not run); `failed` (any result an error), `outcome` (`:ran`, `:failed` or `:proposed`), `answers(tool_calls)` (what the model reads, one per call, in its order), `capped(max_bytes)`. One tool turn, as `Toolbox#run_all` returns it. |
 | `Usage` | `input_tokens`, `output_tokens`, `cost` (dollars at the configured `pricing`, or nil); `Usage.none`. The tokens of one model call, or a sum of them, as plain data. |
 
 ### Traces
@@ -739,9 +878,11 @@ message is built, and a field the role does not have raises
 
 | Class | Methods |
 |---|---|
-| `Tool` | `name`, `description`, `input_schema`, `call(input)` to define; `definition` (the gem's hash, `{name:, description:, input_schema:}`, which each adapter translates to its API) and `result_for(tool_call)` (a `ToolResult`, never raises a `StandardError`). |
+| `Tool` | `name`, `description`, `input_schema`, `call(input)` to define, or for a write `call(input, owner:)` and `owns?(input, owner:)`; `read_only?` (`false` unless defined), `permitted(input)` (only the names in the schema), `definition` (the gem's hash, `{name:, description:, input_schema:}`, which each adapter translates to its API) and `result_for(tool_call)` (a `ToolResult`, never raises a `StandardError`). |
 | `MissingTool` | A `Tool` for a name the model made up; its `call` raises `unknown tool <name>`. |
-| `Toolbox` | `Toolbox.from_namespace(Tools)`, `new(tools)`, `definitions`, `find(name)` (a `MissingTool` when not found), `run(call)` (its `ToolResult`), `run_all(calls)` (a `ToolTurn`: the calls and one result per call, in order). |
+| `Toolbox` | `Toolbox.from_namespace(Tools)`, `new(tools)`, `definitions`, `find(name)` (a `MissingTool` when not found), `run(call, owner: nil)` (its `ToolResult`, or a `Proposal` for a write: the only way the loop reaches a tool), `run_all(calls, owner: nil)` (a `ToolTurn`). |
+| `Confirmation` | `new(toolbox:, proposals:)`, `call(id, owner:)`: an `Execution`, with `status` (`:done`, `:refused`, `:failed`), `reason` and `text`. Never called by the loop. |
+| `Proposals::Memory` | `save(proposal)`, `take(id, owner:)`. The default store, in one process's memory. |
 
 ### Providers
 
@@ -768,7 +909,8 @@ Read the files in this order; each builds on the previous ones.
 | `lib/tiny_agent/response.rb` | The gem's own vocabulary: `Response`, with `ToolCall` and `ToolResult` in `tools/`. Nothing else in the loop knows a provider's format. |
 | `lib/tiny_agent/tools/tool.rb` | An abstract base class. A tool defines `name`, `description`, `input_schema` and `call(input)`; the base turns failures into error results. |
 | `lib/tiny_agent/tools/missing_tool.rb` | The Null Object pattern: what the toolbox returns for a tool name the model made up. |
-| `lib/tiny_agent/tools/toolbox.rb` | Finding a tool by name, and discovering every tool in a module by reflection. |
+| `lib/tiny_agent/tools/toolbox.rb` | Finding a tool by name, discovering every tool in a module by reflection, and `run`, the one way to a tool, which turns a write into a `Proposal`. |
+| `lib/tiny_agent/tools/proposal.rb`, `proposals/memory.rb`, `confirmation.rb` | A write the model proposed, where it waits, and the separate path that runs it after the user confirms. |
 | `lib/tiny_agent/agent/run.rb` | **The loop.** One run per question: call the model, run tools, record history, repeat. |
 | `lib/tiny_agent/agent/run/` | **The limits**, one module each, prepended to `Run`: `provider_failure.rb`, `deadline.rb`, `busy_retry.rb`, `turn_limit.rb`, `result_cap.rb`. |
 | `lib/tiny_agent/result.rb` | Why the loop stopped, as a status the caller can act on. |
@@ -791,7 +933,8 @@ ask(question)
        │
        ├─ response.stop == :tool_use and calls < max_calls ?
        │     yes ─▶ no time left? ─▶ Result :timed_out, no tools run
-       │            run each ToolCall ─▶ ToolResult
+       │            run each ToolCall ─▶ ToolResult (a read)
+       │                               └─▶ Proposal, not run (a write)
        │            record assistant + tool messages
        │            └─ back to llm.chat
        │     no  ─▶ still :tool_use ?   yes ─▶ Result :turn_limit
@@ -928,6 +1071,9 @@ is part of the `while` condition and not an early `return`.
 | A tool subclass forgot to define `call` | Nobody, on purpose | `NotImplementedError` is not a `StandardError`, so it is not rescued and fails loudly. |
 | The reply was cut off by the token limit | `Result.from` | `:truncated`, with the partial text. No tools run. |
 | The model refused | `Result.from` | `:refused`. |
+| The model asks for a tool that writes | `Toolbox#run` | A `Proposal`; the tool does not run. The model reads that nothing has changed yet. The app runs it with `Confirmation` after the user confirms. |
+| A confirmation is wrong (another owner, twice, a target that changed hands, unknown) | `Confirmation` and the store | `:refused` with its `reason`; the action does not run. |
+| A confirmed action raises | `Confirmation` | `:failed` with a plain text; the message only in the confirmation's story. |
 | The model keeps asking for tools | `Agent::Run::TurnLimit` | `:turn_limit` after `max_calls` calls (6 by default). |
 | The question takes too long | `Agent::Run::Deadline` | `:timed_out` once `deadline` (75 s by default) has passed, checked before each step; no further model call or tool runs. Not kept in a conversation's history. |
 | A tool returns a huge result | `Agent::Run::ResultCap`, with `ToolResult#capped` | Cut at 12,000 bytes (`Agent::Run::ResultCap::MAX_RESULT_BYTES`, not configurable yet), with a note telling the model it is partial; the loop continues. |
