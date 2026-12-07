@@ -39,9 +39,7 @@ module TinyAgent
 
       def_delegators :@setup, :llm, :toolbox, :limits, :clock
 
-      def ask_model = send_message
-
-      def send_message
+      def ask_model
         @turns += 1
         chat
       end

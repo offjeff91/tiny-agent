@@ -827,10 +827,10 @@ Storytelling.tell TinyAgent::Agent::Run do
     footer: true do                   #   footer:        the lines below them
     ending by: :status                #   ending by status:   how it ended
 
-    step :send_message, by: :stop     #   send_message:  by stop:
+    step :ask_model, by: :stop     #   ask_model:  by stop:
     step :run_tool, by: :error        #   run_tool:      by error:
 
-    total_of send_message: :usage     #                  usage: every model call's tokens
+    total_of ask_model: :usage     #                  usage: every model call's tokens
   end
 end
 ```
@@ -841,7 +841,7 @@ call:
   footer: [...]                 # took, calls, tokens and cost
   ending by status:
     ok: 'Answer: "%{text}"'
-  send_message:
+  ask_model:
     by stop:
       done: 'Asked the model (%{took}, ...). It answered: "%{text}"'
   run_tool:
@@ -866,12 +866,12 @@ Each `%{...}` is filled from what that method returned (the `Result`, the
 `Storytelling.explain(TinyAgent::Agent::Run)` prints all of this from the
 script itself.
 
-`tell` checks that `call`, `send_message` and `run_tool` exist, then
+`tell` checks that `call`, `ask_model` and `run_tool` exist, then
 wraps them from outside (a prepended module, `Run::Narrated`). Calling
 `call` starts a record behind the story (a hidden `Run::Told`) with the
 fields read from the run's `@question` and `@history_size`, runs the loop, then notes how it
 ended: its value, or the error, raised again so the caller still gets it.
-Either way it then publishes it. Each `send_message` and `run_tool` is
+Either way it then publishes it. Each `ask_model` and `run_tool` is
 timed and kept with its raw value; the YAML turns them into words only
 when someone reads `run.story`, so a question read back from the file
 tells the same story. `run.story` is `nil` until `call` starts.

@@ -223,9 +223,9 @@ class RunTest < Minitest::Test
     run.call
 
     # FakeClock moves 0.5 s on every read, the deadline's reads included:
-    # a model call reads it once more, for the time left.
+    # a model call reads it twice more, to check and to send the time left.
     first, tool, last = run.story.told.steps
-    assert_equal [:send_message, [], "Let me check.", 1.0], [first.name, first.args, first.value.text, first.duration]
+    assert_equal [:ask_model, [], "Let me check.", 1.5], [first.name, first.args, first.value.text, first.duration]
     assert_equal [:run_tool, [call], "echo a", 0.5], [tool.name, tool.args, tool.value.content, tool.duration]
     assert_equal ["Done", usage(150, 10)], [last.value.text, last.value.usage]
   end
