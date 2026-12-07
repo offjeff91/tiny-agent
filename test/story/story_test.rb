@@ -25,7 +25,7 @@ class StoryTest < Minitest::Test
       Answer: "You spent 900.00 on rent."
 
       1. Asked the model (1.5 s, 800 tokens in, 40 out). It asked to run get_category_total.
-      2. Ran get_category_total (10 ms).
+      2. Ran get_category_total {"category_id":3} (10 ms): 900.0
       3. Asked the model (2.0 s, 200 tokens in, 60 out). It answered: "You spent 900.00 on rent."
 
       Took 3.5 s; model calls: 2, tool turns: 1, tokens: 1,000 in, 100 out, cost: $0.0045.
@@ -40,7 +40,7 @@ class StoryTest < Minitest::Test
     lines = trace.story.lines(chomp: true)
 
     assert_equal %(1. Asked the model (200 ms, 0 tokens in, 0 out). It asked to run get_category_total.), lines[3]
-    assert_equal %(2. Ran get_category_total (2 ms).), lines[4]
+    assert_equal %(2. Ran get_category_total {"category_id":3} (2 ms). It failed: Error: kaboom), lines[4]
     refute_match(/cost/, lines.last)
   end
 

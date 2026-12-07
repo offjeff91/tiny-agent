@@ -17,7 +17,7 @@ module MessageHelpers
   # Steps as a Run's ask_model and run_tools record them.
   def model_call(response, duration:) = Storytelling::Call.new(name: :ask_model, args: [], value: response, duration:)
 
-  def tool_run(call, result, duration:) = Storytelling::Call.new(name: :run_tools, args: [TinyAgent::Response.new(stop: :tool_use, tool_calls: [call])], value: [result], duration:)
+  def tool_run(call, result, duration:) = Storytelling::Call.new(name: :run_tools, args: [TinyAgent::Response.new(stop: :tool_use, tool_calls: [call])], value: TinyAgent::ToolTurn.new(calls: [call], results: [result]), duration:)
 end
 
 # For tests that call TinyAgent.configure, Storytelling.configure or

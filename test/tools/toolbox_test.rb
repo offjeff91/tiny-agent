@@ -23,11 +23,15 @@ class ToolboxTest < Minitest::Test
   def test_run_all_answers_every_call_in_order_even_when_one_fails
     calls = [FakeLLM.call("toolu_1", "boom"), FakeLLM.call("toolu_2", "echo", {word: "b"}), FakeLLM.call("toolu_3", "missing")]
 
+    turn = @toolbox.run_all(calls)
+
+    assert_equal calls, turn.calls
     assert_equal [
       tool_result("toolu_1", "Error: kaboom", error: true),
       tool_result("toolu_2", "echo b"),
       tool_result("toolu_3", "Error: unknown tool missing", error: true)
-    ], @toolbox.run_all(calls)
+    ], turn.results
+    assert turn.failed
   end
 
   def test_find_an_unknown_name_returns_a_missing_tool_that_answers_with_an_error

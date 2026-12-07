@@ -7,7 +7,7 @@ module TinyAgent
 
         private
 
-        def run_tools(response) = super.map { |result| result.capped(MAX_RESULT_BYTES) }
+        def run_tools(response) = super.capped(MAX_RESULT_BYTES)
       end
     end
   end

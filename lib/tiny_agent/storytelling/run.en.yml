@@ -27,7 +27,10 @@ call:
       refused: "Asked the model (%{took}). It refused."
       other: "Asked the model (%{took}). It stopped for a reason the gem does not know."
 
-  run_tools: "Ran %{args.tool_calls.name} (%{took})."
+  run_tools:
+    by failed:
+      "false": "Ran %{calls.name} %{calls.input} (%{took}): %{results.content}"
+      "true": "Ran %{calls.name} %{calls.input} (%{took}). It failed: %{results.content}"
 
 narration:
   last line: "In total: questions: %{count}, %{took}, tokens: %{total.usage.input_tokens} in, %{total.usage.output_tokens} out[, cost: $%{total.usage.cost}]."

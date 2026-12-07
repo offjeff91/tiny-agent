@@ -227,7 +227,7 @@ class RunTest < Minitest::Test
     # and a tool turn once more, to check.
     first, tool, last = run.story.told.steps
     assert_equal [:ask_model, [], "Let me check.", 1.5], [first.name, first.args, first.value.text, first.duration]
-    assert_equal [:run_tools, ["echo a"], 1.0], [tool.name, tool.value.map(&:content), tool.duration]
+    assert_equal [:run_tools, ["echo a"], 1.0], [tool.name, tool.value.results.map(&:content), tool.duration]
     assert_equal ["Done", usage(150, 10)], [last.value.text, last.value.usage]
   end
 

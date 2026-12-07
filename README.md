@@ -268,7 +268,7 @@ Question: "What is my balance?"
 Answer: "Your balance is 1,032.40."
 
 1. Asked the model (301 ms, 620 tokens in, 30 out). It asked to run get_balance.
-2. Ran get_balance (0 ms).
+2. Ran get_balance {} (0 ms): 1032.4
 3. Asked the model (301 ms, 663 tokens in, 22 out). It answered: "Your balance is 1,032.40."
 
 Took 602 ms; model calls: 2, tool turns: 1, tokens: 1,283 in, 52 out, cost: $0.0046.
@@ -715,6 +715,7 @@ message is built, and a field the role does not have raises
 | `Response` | `stop` (`:done`, `:tool_use`, `:truncated`, `:refused` or `:other`), `text` (default `""`), `tool_calls` (default `[]`), `usage` (default `Usage.none`). What an adapter returns for one model call. |
 | `ToolCall` | `id`, `name`, `input`. One tool the model asked to run. |
 | `ToolResult` | `tool_call_id`, `content`, `error` (default `false`). The answer to one `ToolCall`. |
+| `ToolTurn` | `calls`, `results`; `failed` (any result an error), `capped(max_bytes)`. One tool turn, as `Toolbox#run_all` returns it. |
 | `Usage` | `input_tokens`, `output_tokens`, `cost` (dollars at the configured `pricing`, or nil); `Usage.none`. The tokens of one model call, or a sum of them, as plain data. |
 
 ### Traces
@@ -733,7 +734,7 @@ message is built, and a field the role does not have raises
 |---|---|
 | `Tool` | `name`, `description`, `input_schema`, `call(input)` to define; `definition` (the gem's hash, `{name:, description:, input_schema:}`, which each adapter translates to its API) and `result_for(tool_call)` (a `ToolResult`, never raises a `StandardError`). |
 | `MissingTool` | A `Tool` for a name the model made up; its `call` raises `unknown tool <name>`. |
-| `Toolbox` | `Toolbox.from_namespace(Tools)`, `new(tools)`, `definitions`, `find(name)` (a `MissingTool` when not found), `run(call)` (its `ToolResult`), `run_all(calls)` (one result per call, in order). |
+| `Toolbox` | `Toolbox.from_namespace(Tools)`, `new(tools)`, `definitions`, `find(name)` (a `MissingTool` when not found), `run(call)` (its `ToolResult`), `run_all(calls)` (a `ToolTurn`: the calls and one result per call, in order). |
 
 ### Providers
 
@@ -831,7 +832,7 @@ Each one is tested alone, in `test/run/`, over a stand-in for what it wraps.
 | `Run::Deadline` | `call`, `ask_model`, `run_tools`, `chat` | Starts the clock; ends `:timed_out` before a step with no time left; sends the time left as each call's `timeout`. |
 | `Run::BusyRetry` | `chat` | Asks a busy model again (`Providers::Busy`), up to twice, within the deadline. |
 | `Run::TurnLimit` | `run_tools` | Ends `:turn_limit` when the model still wants tools after `max_calls` calls. |
-| `Run::ResultCap` | `run_tools` | Cuts each tool result of the turn with `ToolResult#capped`. |
+| `Run::ResultCap` | `run_tools` | Cuts each tool result of the turn with `ToolTurn#capped`. |
 
 `Run.ancestors` shows them, in the order they run. A new limit is a new
 module and one `prepend` line; the loop does not change.
@@ -850,7 +851,7 @@ Storytelling.tell TinyAgent::Agent::Run do
     ending by: :status                #   ending by status:   how it ended
 
     step :ask_model, by: :stop        #   ask_model:     by stop:
-    step :run_tools                   #   run_tools:     one line per tool turn
+    step :run_tools, by: :failed      #   run_tools:     by failed:
 
     total_of ask_model: :usage        #                  usage: every model call's tokens
   end
@@ -866,7 +867,9 @@ call:
   ask_model:
     by stop:
       done: 'Asked the model (%{took}, ...). It answered: "%{text}"'
-  run_tools: "Ran %{args.tool_calls.name} (%{took})."
+  run_tools:
+    by failed:
+      "true": "Ran %{calls.name} %{calls.input} (%{took}). It failed: %{results.content}"
 narration:
   last line: "In total: ..."
   when none: "No questions were asked."

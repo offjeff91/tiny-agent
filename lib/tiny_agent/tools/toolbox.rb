@@ -21,7 +21,6 @@ module TinyAgent
 
     def run(call) = find(call.name).result_for(call)
 
-    # One ToolResult per ToolCall, in the same order.
-    def run_all(calls) = calls.map { |call| run(call) }
+    def run_all(calls) = ToolTurn.new(calls:, results: calls.map { |call| run(call) })
   end
 end

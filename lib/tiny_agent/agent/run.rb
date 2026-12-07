@@ -28,7 +28,7 @@ module TinyAgent
         catch(:stop) do
           response = ask_model
           while response.tool_use?
-            @history = history.tool_turn(response, run_tools(response))
+            @history = history.tool_turn(response, run_tools(response).results)
             response = ask_model
           end
           conclude(response)
