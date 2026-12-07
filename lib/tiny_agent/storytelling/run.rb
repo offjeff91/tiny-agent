@@ -6,6 +6,7 @@ Storytelling.tell TinyAgent::Agent::Run do
 
     step :ask_model, by: :stop
     step :run_tools, by: :failed
+    step :provider_failed, by: :retryable
 
     total_of ask_model: :usage
   end

@@ -15,6 +15,7 @@ call:
     refused: "The model refused to answer."
     turn_limit: "Stopped at the call limit: the model still wanted tools."
     timed_out: "Stopped at the deadline: no time was left for another step."
+    provider_error: "The provider failed (%{failure})."
     unexpected_stop: "Stopped: the model stopped for a reason the gem does not know."
     error: "Failed: %{error}"
     running: "Still running."
@@ -31,6 +32,11 @@ call:
     by failed:
       "false": "Ran %{calls.name} %{calls.input} (%{took}): %{results.content}"
       "true": "Ran %{calls.name} %{calls.input} (%{took}). It failed: %{results.content}"
+
+  provider_failed:
+    by retryable:
+      "true": "The provider failed (%{kind}; worth asking again): %{detail}"
+      "false": "The provider failed (%{kind}; asking again will not help): %{detail}"
 
 narration:
   last line: "In total: questions: %{count}, %{took}, tokens: %{total.usage.input_tokens} in, %{total.usage.output_tokens} out[, cost: $%{total.usage.cost}]."

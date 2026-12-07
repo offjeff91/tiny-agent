@@ -7,6 +7,7 @@ module TinyAgent
       extend Forwardable
 
       # The last one prepended runs first.
+      prepend ProviderFailure
       prepend Deadline
       prepend BusyRetry
       prepend TurnLimit
@@ -48,7 +49,7 @@ module TinyAgent
 
       def run_tools(response) = toolbox.run_all(response.tool_calls)
 
-      def stop(status) = throw(:stop, Result.new(status:, text: ""))
+      def stop(status, **fields) = throw(:stop, Result.new(status:, text: "", **fields))
 
       def conclude(response)
         @history = history.answer(response) if response.stop == :done

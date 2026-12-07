@@ -104,6 +104,14 @@ class AgentTest < Minitest::Test
     assert_empty @llm.requests
   end
 
+  def test_keep_leaves_out_a_question_the_provider_failed
+    agent = agent_with(FakeLLM.text("Hello"), FakeLLM.tool_use(FakeLLM.call("toolu_1", "echo", {word: "a"})), TinyAgent::Providers::Unavailable.new("Connection error."), FakeLLM.text("Fine"), keep: true)
+    agent.ask("Hi")
+
+    assert_equal :provider_error, agent.ask("Run echo").status
+    assert_equal [user("Hi"), answer("Hello")], agent.messages
+  end
+
   def test_keep_after_a_turn_limit_goes_on_from_the_last_good_answer
     agent = agent_with(FakeLLM.text("Hello"), *endless_tool_calls(1), keep: true, max_calls: 1)
 

@@ -54,6 +54,7 @@ class StoryTest < Minitest::Test
       refused: "The model refused to answer.",
       turn_limit: "Stopped at the call limit: the model still wanted tools.",
       timed_out: "Stopped at the deadline: no time was left for another step.",
+      provider_error: "The provider failed (rejected).",
       unexpected_stop: "Stopped: the model stopped for a reason the gem does not know.",
       error: "Failed: IOError: connection reset"
     }.each do |status, outcome|
@@ -63,11 +64,19 @@ class StoryTest < Minitest::Test
       if status == :error
         trace.failed(IOError.new("connection reset"), at:)
       else
-        trace.finished(TinyAgent::Result.new(status:, text: "Part"), at:)
+        trace.finished(TinyAgent::Result.new(status:, text: "Part", failure: (:rejected if status == :provider_error)), at:)
       end
 
       assert_equal outcome, trace.story.lines[1].chomp, "status #{status}"
     end
+  end
+
+  def test_tells_what_the_provider_said_when_it_failed
+    failure = TinyAgent::Providers::Unavailable.new("Connection error.").failure
+    trace = trace()
+    trace.steps << Storytelling::Call.new(name: :provider_failed, args: [], value: failure, duration: 0)
+
+    assert_equal "1. The provider failed (unavailable; worth asking again): Connection error.", trace.story.lines[3].chomp
   end
 
   def test_an_unfinished_trace_is_still_running

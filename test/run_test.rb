@@ -148,18 +148,59 @@ class RunTest < Minitest::Test
   def test_asks_again_twice_at_most_waiting_longer_each_time
     run = run_taking(0, FakeLLM.busy, FakeLLM.busy, FakeLLM.busy, FakeLLM.text("Hello"))
 
-    assert_raises(TinyAgent::Providers::Busy) { run.call }
+    assert_equal TinyAgent::Result.new(status: :provider_error, text: "", failure: :busy), run.call
     assert_equal [1, 2], @clock.sleeps
     assert_equal 3, @llm.requests.size
-    assert_equal :error, run.story.told.status
   end
 
   def test_does_not_wait_past_the_deadline
     run = run_taking(9.5, FakeLLM.busy, FakeLLM.text("Hello"), deadline: 10)
 
-    assert_raises(TinyAgent::Providers::Busy) { run.call }
+    assert_equal :provider_error, run.call.status
     assert_empty @clock.sleeps
     assert_equal 1, @llm.requests.size
+  end
+
+  def test_a_provider_failure_on_the_first_call_ends_the_question_without_raising
+    run = run_with(TinyAgent::Providers::Rejected.new("401 invalid x-api-key (request_id: req_123)"))
+
+    result = run.call
+
+    assert_equal TinyAgent::Result.new(status: :provider_error, text: "", failure: :rejected), result
+    refute result.retryable?
+  end
+
+  def test_a_provider_failure_after_a_tool_turn_runs_no_more_tools
+    run = run_with(echo_call("a"), TinyAgent::Providers::Unavailable.new("Connection error."), echo_call("b"))
+
+    result = run.call
+
+    assert_equal :provider_error, result.status
+    assert_equal :unavailable, result.failure
+    assert result.retryable?
+    assert_equal ["a"], @echo.inputs.map { |input| input[:word] }
+    assert_equal 2, @llm.requests.size
+  end
+
+  def test_a_timed_out_model_call_ends_at_the_deadline_not_as_a_provider_error
+    run = run_with(TinyAgent::Providers::Timeout.new("Request timed out."))
+
+    assert_equal TinyAgent::Result.new(status: :timed_out, text: ""), run.call
+  end
+
+  def test_the_result_leaves_out_the_providers_message_and_the_story_tells_it
+    run = run_with(TinyAgent::Providers::Rejected.new("400 messages: field required (request_id: req_123)"))
+
+    result = run.call
+
+    refute_includes result.to_a.join(" "), "req_123"
+    assert_includes run.story, "req_123"
+  end
+
+  def test_an_error_that_is_not_the_providers_still_raises
+    run = run_with(NoMethodError.new("undefined method 'chat'"))
+
+    assert_raises(NoMethodError) { run.call }
   end
 
   def test_answers_every_tool_call_of_one_response_in_one_message
