@@ -58,12 +58,12 @@ end
 
 # A pretend model. A real one reads the question and the tool definitions;
 # this one only looks for words it knows. Like a real one, it answers
-# chat(messages:, tools:) with a Response, so the agent cannot tell.
+# chat(messages:, tools:, timeout:) with a Response, so the agent cannot tell.
 class PretendModel
   # pets is a word the model knows but the data has not: its tool fails.
   WORDS = %w[rent groceries transport pets]
 
-  def chat(messages:, tools:)
+  def chat(messages:, tools:, timeout: nil)
     sleep(rand(0.4..1.0))
     last = messages.last
     response = (last[:role] == :tool) ? after_tools(messages, last[:results].last) : first_reply(last[:text].downcase)
@@ -111,16 +111,16 @@ class PretendModel
 end
 
 # Wraps any adapter and prints each model call as it happens. It is an
-# adapter itself, chat(messages:, tools:), so the agent uses it unchanged.
+# adapter itself, chat(messages:, tools:, timeout:), so the agent uses it unchanged.
 class Narrated
   def initialize(llm)
     @llm = llm
   end
 
-  def chat(messages:, tools:)
+  def chat(messages:, tools:, timeout: nil)
     show_tool_results(messages.last[:results]) if messages.last[:role] == :tool
     say "→ asking the model (#{messages.size} #{(messages.size == 1) ? "message" : "messages"}, #{tools.size} tools)..."
-    response = @llm.chat(messages:, tools:)
+    response = @llm.chat(messages:, tools:, timeout:)
     response.tool_calls.each { |call| say "← it wants to run #{call.name} #{JSON.generate(call.input)}" }
     say "← it answered" if response.stop == :done
     response
