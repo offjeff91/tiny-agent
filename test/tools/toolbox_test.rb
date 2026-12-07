@@ -41,4 +41,53 @@ class ToolboxTest < Minitest::Test
     assert_equal(TinyAgent::ToolResult.new(tool_call_id: "toolu_1", content: "Error: unknown tool missing", error: true),
       tool.result_for(FakeLLM.call("toolu_1", "missing")))
   end
+
+  def write_toolbox
+    @note = TestTools::DeleteNote.new
+    @undeclared = TestTools::Undeclared.new
+    TinyAgent::Toolbox.new([@echo, @note, @undeclared])
+  end
+
+  def test_a_write_is_proposed_and_its_action_does_not_run
+    turn = write_toolbox.run_all([FakeLLM.call("toolu_1", "delete_note", {id: 1})], owner: "ana")
+
+    assert_empty @note.deleted
+    proposal = turn.proposals.first
+    assert_equal ["delete_note", {id: 1}, "ana"], [proposal.tool, proposal.input, proposal.owner]
+    assert_match(/Nothing has changed yet/, turn.results.first.content)
+    assert_match(/must confirm/, turn.results.first.content)
+    refute turn.results.first.error
+  end
+
+  def test_keys_outside_the_schema_never_reach_the_proposal
+    turn = write_toolbox.run_all([FakeLLM.call("toolu_1", "delete_note", {id: 1, user_id: "bob", admin: true})], owner: "ana")
+
+    assert_equal({id: 1}, turn.proposals.first.input)
+  end
+
+  def test_a_tool_that_says_nothing_is_only_proposed
+    turn = write_toolbox.run_all([FakeLLM.call("toolu_1", "undeclared")], owner: "ana")
+
+    assert_empty @undeclared.calls
+    assert_equal ["undeclared"], turn.proposals.map(&:tool)
+  end
+
+  def test_a_write_on_someone_elses_target_is_not_proposed
+    turn = write_toolbox.run_all([FakeLLM.call("toolu_1", "delete_note", {id: 1})], owner: "bob")
+
+    assert_empty turn.proposals
+    assert turn.results.first.error
+  end
+
+  def test_a_read_and_a_write_in_one_turn_run_the_read_and_propose_the_write
+    calls = [FakeLLM.call("toolu_1", "echo", {word: "a"}), FakeLLM.call("toolu_2", "delete_note", {id: 1})]
+
+    turn = write_toolbox.run_all(calls, owner: "ana")
+
+    assert_equal [{word: "a"}], @echo.inputs
+    assert_empty @note.deleted
+    assert_equal ["toolu_1", "toolu_2"], turn.results.map(&:tool_call_id)
+    assert_equal "echo a", turn.results.first.content
+    assert_equal ["delete_note"], turn.proposals.map(&:tool)
+  end
 end

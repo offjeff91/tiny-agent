@@ -19,8 +19,27 @@ module TinyAgent
       @tools.fetch(name) { MissingTool.new(name) }
     end
 
-    def run(call) = find(call.name).result_for(call)
+    # The only way the loop reaches a tool. A write returns here as a
+    # Proposal, before the line that runs a tool: the model cannot run one.
+    def run(call, owner: nil)
+      tool = find(call.name)
+      call = call.with(input: tool.permitted(call.input))
+      return propose(tool, call, owner) unless tool.read_only?
+      tool.result_for(call)
+    end
 
-    def run_all(calls) = ToolTurn.new(calls:, results: calls.map { |call| run(call) })
+    def run_all(calls, owner: nil)
+      done = calls.map { |call| run(call, owner:) }
+      ToolTurn.new(calls:, results: done.map { |item| item.is_a?(Proposal) ? item.result : item }, proposals: done.grep(Proposal))
+    end
+
+    private
+
+    def propose(tool, call, owner)
+      return ToolResult.new(tool_call_id: call.id, content: "Error: not found among the user's own", error: true) unless tool.owns?(call.input, owner:)
+      Proposal.new(owner:, tool: tool.name, input: call.input, tool_call_id: call.id)
+    rescue => e
+      ToolResult.new(tool_call_id: call.id, content: "Error: #{e.message}", error: true)
+    end
   end
 end
