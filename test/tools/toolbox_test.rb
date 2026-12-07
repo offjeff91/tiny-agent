@@ -1,6 +1,8 @@
 require "test_helper"
 
 class ToolboxTest < Minitest::Test
+  include MessageHelpers
+
   def setup
     @echo = TestTools::Echo.new
     @toolbox = TinyAgent::Toolbox.new([@echo, TestTools::Boom.new])
@@ -12,6 +14,20 @@ class ToolboxTest < Minitest::Test
 
   def test_find_returns_the_tool_with_that_name
     assert_same @echo, @toolbox.find("echo")
+  end
+
+  def test_run_answers_a_call_with_its_tools_result
+    assert_equal tool_result("toolu_1", "echo a"), @toolbox.run(FakeLLM.call("toolu_1", "echo", {word: "a"}))
+  end
+
+  def test_run_all_answers_every_call_in_order_even_when_one_fails
+    calls = [FakeLLM.call("toolu_1", "boom"), FakeLLM.call("toolu_2", "echo", {word: "b"}), FakeLLM.call("toolu_3", "missing")]
+
+    assert_equal [
+      tool_result("toolu_1", "Error: kaboom", error: true),
+      tool_result("toolu_2", "echo b"),
+      tool_result("toolu_3", "Error: unknown tool missing", error: true)
+    ], @toolbox.run_all(calls)
   end
 
   def test_find_an_unknown_name_returns_a_missing_tool_that_answers_with_an_error
