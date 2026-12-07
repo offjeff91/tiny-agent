@@ -29,17 +29,6 @@ class FakeClient
     response.is_a?(Exception) ? raise(response) : response
   end
 
-  # Like ::Anthropic::Errors::APIStatusError: a status and the response headers.
-  class StatusError < StandardError
-    attr_reader :status, :headers
-
-    def initialize(status, headers = {})
-      super("status #{status}")
-      @status = status
-      @headers = headers
-    end
-  end
-
   def self.text(text, stop_reason: :end_turn)
     Response.new(stop_reason, [TextBlock.new(:text, text)])
   end

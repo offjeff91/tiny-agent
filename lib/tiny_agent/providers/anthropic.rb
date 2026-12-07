@@ -6,6 +6,8 @@ module TinyAgent
       STOPS = {end_turn: :done, tool_use: :tool_use, max_tokens: :truncated, refusal: :refused}
       # Too many requests, overloaded: worth asking again.
       BUSY = [429, 529]
+      # Request timeout, conflict: the SDK itself asks again on these.
+      UNAVAILABLE = [408, 409]
       MISSING_KEY = "ANTHROPIC_API_KEY is not set: export it or pass api_key: to the anthropic provider"
 
       # A missing key raises here, at boot. client is for tests.
@@ -22,8 +24,8 @@ module TinyAgent
         request[:request_options] = {timeout:, max_retries: 0} if timeout
         from_api(client.messages.create(**request))
       rescue => e
-        raise unless e.respond_to?(:status) && BUSY.include?(e.status)
-        raise Busy.new(e.message, retry_after: retry_after(e))
+        raise unless defined?(::Anthropic::Errors::Error) && e.is_a?(::Anthropic::Errors::Error)
+        raise from_sdk_error(e)
       end
 
       private
@@ -35,6 +37,25 @@ module TinyAgent
         api_key ||= ENV["ANTHROPIC_API_KEY"]
         raise MissingApiKey, MISSING_KEY if api_key.to_s.strip.empty?
         ::Anthropic::Client.new(api_key:)
+      end
+
+      # Only the SDK's API and conversion errors; its configuration errors
+      # are bugs and go on raising.
+      def from_sdk_error(error)
+        case error
+        when ::Anthropic::Errors::APITimeoutError then Timeout.new(error.message)
+        when ::Anthropic::Errors::APIConnectionError then Unavailable.new(error.message)
+        when ::Anthropic::Errors::APIStatusError then from_status(error)
+        when ::Anthropic::Errors::ConversionError then Error.new(error.message)
+        else error
+        end
+      end
+
+      def from_status(error)
+        if BUSY.include?(error.status) then Busy.new(error.message, retry_after: retry_after(error))
+        elsif UNAVAILABLE.include?(error.status) || error.status >= 500 then Unavailable.new(error.message)
+        else Rejected.new(error.message)
+        end
       end
 
       def retry_after(error)

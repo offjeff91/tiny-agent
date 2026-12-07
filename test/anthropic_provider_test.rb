@@ -1,5 +1,6 @@
 require "test_helper"
 require_relative "fake_client"
+require "anthropic"
 
 class AnthropicProviderTest < Minitest::Test
   def provider_with(*replies)
@@ -37,24 +38,57 @@ class AnthropicProviderTest < Minitest::Test
     refute @sdk.requests.first.key?(:request_options)
   end
 
+  # Errors as the SDK raises them, built from its own classes.
+  def status_error(error_class, status, headers = {})
+    error_class.new(url: URI("https://api.anthropic.com/v1/messages"), status:, headers:, body: {error: {type: "error", message: "secret detail"}}, request: nil, response: nil)
+  end
+
+  def failure_for(sdk_error)
+    assert_raises(TinyAgent::Providers::Error) { provider_with(sdk_error).chat(messages: [], tools: []) }
+  end
+
   def test_a_429_is_busy_with_the_wait_the_server_asked_for
-    error = assert_raises(TinyAgent::Providers::Busy) do
-      provider_with(FakeClient::StatusError.new(429, {"retry-after" => "2"})).chat(messages: [], tools: [])
-    end
+    error = failure_for(status_error(Anthropic::Errors::RateLimitError, 429, {"retry-after" => "2"}))
+
+    assert_instance_of TinyAgent::Providers::Busy, error
     assert_equal 2.0, error.retry_after
   end
 
   def test_a_529_is_busy_with_no_wait_asked_for
-    error = assert_raises(TinyAgent::Providers::Busy) do
-      provider_with(FakeClient::StatusError.new(529)).chat(messages: [], tools: [])
-    end
+    error = failure_for(status_error(Anthropic::Errors::OverloadedError, 529))
+
+    assert_instance_of TinyAgent::Providers::Busy, error
     assert_nil error.retry_after
   end
 
-  def test_other_errors_are_raised_as_they_are
-    assert_raises(FakeClient::StatusError) do
-      provider_with(FakeClient::StatusError.new(500)).chat(messages: [], tools: [])
+  def test_maps_each_family_of_sdk_error_to_a_gem_error
+    url = URI("https://api.anthropic.com/v1/messages")
+    {
+      status_error(Anthropic::Errors::RateLimitError, 429) => [TinyAgent::Providers::Busy, true],
+      status_error(Anthropic::Errors::OverloadedError, 529) => [TinyAgent::Providers::Busy, true],
+      Anthropic::Errors::APITimeoutError.new(url:) => [TinyAgent::Providers::Timeout, true],
+      Anthropic::Errors::APIConnectionError.new(url:) => [TinyAgent::Providers::Unavailable, true],
+      status_error(Anthropic::Errors::InternalServerError, 500) => [TinyAgent::Providers::Unavailable, true],
+      status_error(Anthropic::Errors::ServiceUnavailableError, 503) => [TinyAgent::Providers::Unavailable, true],
+      status_error(Anthropic::Errors::RequestTimeoutError, 408) => [TinyAgent::Providers::Unavailable, true],
+      status_error(Anthropic::Errors::ConflictError, 409) => [TinyAgent::Providers::Unavailable, true],
+      status_error(Anthropic::Errors::BadRequestError, 400) => [TinyAgent::Providers::Rejected, false],
+      status_error(Anthropic::Errors::AuthenticationError, 401) => [TinyAgent::Providers::Rejected, false],
+      status_error(Anthropic::Errors::PermissionDeniedError, 403) => [TinyAgent::Providers::Rejected, false],
+      status_error(Anthropic::Errors::NotFoundError, 404) => [TinyAgent::Providers::Rejected, false],
+      status_error(Anthropic::Errors::UnprocessableEntityError, 422) => [TinyAgent::Providers::Rejected, false],
+      Anthropic::Errors::ConversionError.new(on: Anthropic::Models::Message, method: :content, target: Array, value: nil) => [TinyAgent::Providers::Error, false]
+    }.each do |sdk_error, (gem_error, retryable)|
+      error = failure_for(sdk_error)
+
+      assert_instance_of gem_error, error, sdk_error.class.name
+      assert_equal retryable, error.retryable?, sdk_error.class.name
+      assert_equal sdk_error.message, error.message
     end
+  end
+
+  def test_errors_that_are_not_the_sdks_are_raised_as_they_are
+    assert_raises(NoMethodError) { provider_with(NoMethodError.new("oops")).chat(messages: [], tools: []) }
   end
 
   def test_max_tokens_defaults_to_16_000
