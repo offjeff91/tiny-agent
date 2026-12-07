@@ -22,9 +22,15 @@ module TinyAgent
       end
 
       # Tool definitions already use the API's shape: name, description, input_schema.
-      def chat(messages:, tools:)
-        reply = client.messages.create(model:, max_tokens:, tools:, messages: messages.map { |message| to_api(message) })
-        from_api(reply)
+      # timeout is the seconds left for this call. The SDK's own limit is per
+      # attempt, and it retries twice by default, each attempt with the whole
+      # timeout again; so with a timeout the retries are turned off, and the
+      # call cannot outlast the time left. Without one, the SDK keeps its own
+      # settings.
+      def chat(messages:, tools:, timeout: nil)
+        request = {model:, max_tokens:, tools:, messages: messages.map { |message| to_api(message) }}
+        request[:request_options] = {timeout:, max_retries: 0} if timeout
+        from_api(client.messages.create(**request))
       end
 
       private

@@ -17,6 +17,18 @@ class AnthropicProviderTest < Minitest::Test
     assert_equal tools, request[:tools]
   end
 
+  def test_the_time_left_is_the_request_timeout_with_no_retries
+    provider_with(FakeClient.text("Hi")).chat(messages: [], tools: [], timeout: 42.5)
+
+    assert_equal({timeout: 42.5, max_retries: 0}, @sdk.requests.first[:request_options])
+  end
+
+  def test_without_a_timeout_the_sdk_keeps_its_own_settings
+    provider_with(FakeClient.text("Hi")).chat(messages: [], tools: [])
+
+    refute @sdk.requests.first.key?(:request_options)
+  end
+
   def test_max_tokens_defaults_to_16_000
     @sdk = FakeClient.new(FakeClient.text("Hi"))
     TinyAgent::Providers::Anthropic.new(model: "test-model", client: @sdk).chat(messages: [], tools: [])
