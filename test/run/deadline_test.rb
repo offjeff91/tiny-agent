@@ -10,7 +10,7 @@ class DeadlineTest < Minitest::Test
 
     def run_tools(_response) = :ran
 
-    def chat_options = {}
+    def chat(**options) = options
 
     def stop(status) = throw(:stop, status)
   end
@@ -58,6 +58,6 @@ class DeadlineTest < Minitest::Test
     host = started
     host.clock.advance(30)
 
-    assert_equal({timeout: 45.0}, host.try(:chat_options))
+    assert_equal({timeout: 45.0}, host.try(:chat))
   end
 end

@@ -5,7 +5,7 @@ class BusyRetryTest < Minitest::Test
   Below = Module.new do
     private
 
-    def chat
+    def chat(**)
       @asked += 1
       answer = @script.shift
       answer.is_a?(Exception) ? raise(answer) : answer

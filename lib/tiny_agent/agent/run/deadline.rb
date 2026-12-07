@@ -21,7 +21,7 @@ module TinyAgent
           super
         end
 
-        def chat_options = super.merge(timeout: time_left)
+        def chat(**options) = super(**options, timeout: time_left)
 
         def time_left = @ends_at - clock.call
       end

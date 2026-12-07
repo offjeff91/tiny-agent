@@ -9,7 +9,7 @@ module TinyAgent
 
         private
 
-        def chat
+        def chat(**)
           retries = 0
           begin
             super

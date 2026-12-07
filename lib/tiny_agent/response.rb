@@ -4,5 +4,7 @@ module TinyAgent
     def initialize(stop:, text: "", tool_calls: [], usage: Usage.none)
       super
     end
+
+    def tool_use? = stop == :tool_use
   end
 end
