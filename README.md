@@ -653,19 +653,35 @@ instead, with `ANTHROPIC_API_KEY` set; that one costs tokens.
 |---|---|
 | `new(llm:, toolbox: Toolbox.new([]), keep: false, max_calls: 6, deadline: 75)` | An agent; all but `keep` become its `setup`, a `Run::Setup`, with `max_calls` and `deadline` as its `Limits`. `llm` is any object with `chat(messages:, tools:, timeout:)` returning a `Response`; `timeout` is the seconds left for that call. |
 | `ask(question)` | A `Result`. With `keep: true`, the question is sent after `messages`, and it and its answer are added to `messages` when the status is `:ok`. Hands the story's record to every recorder, also when the question raises. |
-| `run(question, history: [])` | An `Agent::Run`, not started. `history` is earlier messages to send before the question. |
-| `messages` | The conversation's history, an array of `Message` values. Always empty without `keep: true`. |
+| `run(question, history: History.new)` | An `Agent::Run`, not started. `history` is the earlier messages to send before the question. |
+| `history` | The conversation, a `History`. Always empty without `keep: true`. |
+| `messages` | `history.to_a`: its messages, a frozen array. |
 | `setup` | The `Run::Setup` every question of this agent shares. |
 
 ### `TinyAgent::Agent::Run`
 
 | Method | Returns |
 |---|---|
-| `new(question, setup:, history: [])` | A run for one question, not started. `setup` is what the agent's questions share; `question` and `history` are this run's own. |
+| `new(question, setup:, history: History.new)` | A run for one question, not started. `setup` is what the agent's questions share; `question` and `history` are this run's own. |
 | `call` | A `Result`. Runs the loop once; call it once. |
-| `messages` | The history of this question, in the gem's message format (below). |
+| `history` | This question's `History`, the earlier messages included, as far as the run has gone. |
+| `messages` | `history.to_a`. |
 | `turns` | How many times the model was called. |
 | `story` | This question told in plain English, a `String`, as far as the run has gone; `story.told` is the record behind it. |
+
+### `TinyAgent::History`
+
+The messages of a conversation, in order, as an immutable value: each
+method returns a new `History`, so one can be handed out without anyone
+changing it from outside.
+
+| Method | Returns |
+|---|---|
+| `new(messages = [])` | A history of these messages, copied and frozen. |
+| `ask(question)` | It, plus a `Message::User`. |
+| `tool_turn(response, results)` | It, plus the `Message::Assistant` with the tools asked for and the `Message::Tool` with their results: always together, since an API refuses a tool call with no result after it. |
+| `answer(response)` | It, plus the final `Message::Assistant`. |
+| `to_a`, `each`, `size` | Its messages, a frozen array; it is `Enumerable`. |
 
 ### Messages
 

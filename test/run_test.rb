@@ -10,7 +10,7 @@ class RunTest < Minitest::Test
     @toolbox = TinyAgent::Toolbox.new([@echo, TestTools::Boom.new])
   end
 
-  def run_with(*responses, history: [], max_calls: 6, deadline: 75, clock: FakeClock.new, &on_call)
+  def run_with(*responses, history: TinyAgent::History.new, max_calls: 6, deadline: 75, clock: FakeClock.new, &on_call)
     @llm = FakeLLM.new(*responses, &on_call)
     @clock = clock
     TinyAgent::Agent::Run.new("Hi", setup: setup_for(@llm, max_calls:, deadline:, clock:), history:)
@@ -205,12 +205,12 @@ class RunTest < Minitest::Test
   end
 
   def test_starts_after_the_history_without_changing_it
-    history = [user("Before"), answer("Answer")]
+    history = TinyAgent::History.new([user("Before"), answer("Answer")])
 
     run_with(FakeLLM.text("Done"), history:).call
 
     assert_equal [user("Before"), answer("Answer"), user("Hi")], sent_on(1)
-    assert_equal [user("Before"), answer("Answer")], history
+    assert_equal [user("Before"), answer("Answer")], history.to_a
   end
 
   def test_the_trace_records_each_model_call_and_tool_run_in_order
@@ -246,7 +246,7 @@ class RunTest < Minitest::Test
   end
 
   def test_the_trace_counts_the_history_sent_before_the_question
-    run = run_with(FakeLLM.text("Done"), history: [user("Before"), answer("Answer")])
+    run = run_with(FakeLLM.text("Done"), history: TinyAgent::History.new([user("Before"), answer("Answer")]))
 
     run.call
 

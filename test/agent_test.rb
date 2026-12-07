@@ -51,7 +51,7 @@ class AgentTest < Minitest::Test
   end
 
   def test_run_builds_a_run_that_has_not_started
-    run = agent_with(FakeLLM.text("Hello")).run("Hi", history: [user("Before"), answer("Answer")])
+    run = agent_with(FakeLLM.text("Hello")).run("Hi", history: TinyAgent::History.new([user("Before"), answer("Answer")]))
 
     assert_instance_of TinyAgent::Agent::Run, run
     assert_equal [user("Before"), answer("Answer"), user("Hi")], run.messages
