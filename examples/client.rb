@@ -26,6 +26,8 @@ BALANCE = 1032.40
 
 module Tools
   class GetBalance < TinyAgent::Tool
+    def read_only? = true
+
     def name = "get_balance"
 
     def description = "The user's current balance."
@@ -36,6 +38,8 @@ module Tools
   end
 
   class FindCategory < TinyAgent::Tool
+    def read_only? = true
+
     def name = "find_category"
 
     def description = "The id of a spending category, from its name, like rent."
@@ -46,6 +50,8 @@ module Tools
   end
 
   class GetCategoryTotal < TinyAgent::Tool
+    def read_only? = true
+
     def name = "get_category_total"
 
     def description = "Total spent this month in one category, by its id from find_category."

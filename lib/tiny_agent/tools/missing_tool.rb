@@ -7,6 +7,10 @@ module TinyAgent
       @name = name
     end
 
+    def read_only? = true
+
+    def input_schema = {}
+
     def call(_input)
       raise "unknown tool #{name}"
     end

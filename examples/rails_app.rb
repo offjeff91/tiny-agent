@@ -19,6 +19,8 @@ require "action_controller/railtie"
 # Every TinyAgent::Tool in the Tools module is offered to the model.
 module Tools
   class GetBalance < TinyAgent::Tool
+    def read_only? = true
+
     def name = "get_balance"
 
     def description = "The user's current balance."
