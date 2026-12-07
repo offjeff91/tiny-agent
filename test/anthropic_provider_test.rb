@@ -17,6 +17,14 @@ class AnthropicProviderTest < Minitest::Test
     assert_equal tools, request[:tools]
   end
 
+  def test_translates_each_tool_definition_to_the_api_shape
+    schema = {type: "object", properties: {word: {type: "string"}}}
+    definition = {name: "echo", description: "Returns its input.", input_schema: schema, strict: true}
+    provider_with(FakeClient.text("Hi")).chat(messages: [], tools: [definition])
+
+    assert_equal [{name: "echo", description: "Returns its input.", input_schema: schema}], @sdk.requests.first[:tools]
+  end
+
   def test_the_time_left_is_the_request_timeout_with_no_retries
     provider_with(FakeClient.text("Hi")).chat(messages: [], tools: [], timeout: 42.5)
 

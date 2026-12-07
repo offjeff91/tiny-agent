@@ -18,7 +18,7 @@ module TinyAgent
       # The SDK's timeout is per attempt and it retries twice, so with a
       # timeout its retries are off: the call cannot outlast the time left.
       def chat(messages:, tools:, timeout: nil)
-        request = {model:, max_tokens:, tools:, messages: messages.map { |message| to_api(message) }}
+        request = {model:, max_tokens:, tools: tools.map { |tool| to_api_tool(tool) }, messages: messages.map { |message| to_api(message) }}
         request[:request_options] = {timeout:, max_retries: 0} if timeout
         from_api(client.messages.create(**request))
       rescue => e
@@ -47,6 +47,10 @@ module TinyAgent
       rescue LoadError
         raise MissingDependency, %(add gem "anthropic" to your Gemfile to use provider "anthropic")
       end
+
+      # The gem's tool definition happens to match the API's; say so here,
+      # where a different provider would translate it.
+      def to_api_tool(tool) = {name: tool[:name], description: tool[:description], input_schema: tool[:input_schema]}
 
       def to_api(message)
         case message
