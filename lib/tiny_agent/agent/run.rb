@@ -31,11 +31,10 @@ module TinyAgent
       # is done) and the number of model calls.
       attr_reader :messages, :turns
 
-      def initialize(question, llm:, toolbox:, max_calls:, deadline:, history: [], clock: -> { Time.now }, pause: ->(seconds) { sleep(seconds) })
+      def initialize(question, llm:, toolbox:, limits: Limits.new, history: [], clock: -> { Time.now }, pause: ->(seconds) { sleep(seconds) })
         @llm = llm
         @toolbox = toolbox
-        @max_calls = max_calls
-        @deadline = deadline
+        @limits = limits
         @clock = clock
         @pause = pause
         @question = question
@@ -57,7 +56,7 @@ module TinyAgent
 
       private
 
-      attr_reader :llm, :toolbox, :max_calls, :deadline, :clock, :pause
+      attr_reader :llm, :toolbox, :limits, :clock, :pause
 
       # Before each model call: where a limit checks whether to go on.
       def ask_model = send_message

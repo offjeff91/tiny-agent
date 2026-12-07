@@ -32,8 +32,7 @@ module TinyAgent
     end
 
     @llm = llm || Providers.build(provider, **provider_options)
-    @max_calls = max_calls
-    @deadline = deadline
+    @limits = {max_calls:, deadline:}
     @pricing = pricing
   end
 
@@ -51,7 +50,7 @@ module TinyAgent
   # keep: true gives a chat session, whose questions share a history.
   def self.agent(keep: false)
     raise NotConfigured, "call TinyAgent.configure first" if @llm.nil?
-    Agent.new(llm: @llm, toolbox:, max_calls: @max_calls, deadline: @deadline, keep:)
+    Agent.new(llm: @llm, toolbox:, keep:, **@limits)
   end
 
   def self.toolbox
