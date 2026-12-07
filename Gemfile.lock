@@ -1,13 +1,13 @@
 PATH
   remote: ../storytelling
   specs:
-    storytelling (0.32.0)
+    storytelling (0.1.0)
 
 PATH
   remote: .
   specs:
     tiny_agent (0.1.0)
-      storytelling (~> 0.31)
+      storytelling (~> 0.1)
 
 GEM
   remote: https://rubygems.org/
@@ -74,6 +74,8 @@ GEM
     minitest (5.27.0)
     nokogiri (1.19.7-arm64-darwin)
       racc (~> 1.4)
+    nokogiri (1.19.7-x86_64-linux-gnu)
+      racc (~> 1.4)
     opentelemetry-api (1.8.0)
       logger
     parallel (1.28.0)
@@ -83,7 +85,8 @@ GEM
     pp (0.6.4)
       prettyprint
     prettyprint (0.2.1)
-    prism (2.1.0)
+    prism (2.1.0-arm64-darwin)
+    prism (2.1.0-x86_64-linux-gnu)
     racc (1.8.1)
     rack (3.2.9)
     rack-session (2.1.2)
@@ -171,6 +174,7 @@ GEM
 
 PLATFORMS
   arm64-darwin-24
+  x86_64-linux
 
 DEPENDENCIES
   anthropic (~> 2.17)

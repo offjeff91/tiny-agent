@@ -2,11 +2,13 @@
 
 A small LLM agent loop in plain Ruby, written to be read.
 
-The whole library is about 630 lines of Ruby: some 615 for the agent,
-and a 12-line script, `lib/tiny_agent/storytelling/run.rb`, with its words in
-`run.en.yml` beside it, for everything it tells about each question, built on
-[storytelling](../storytelling), a gem of about 1,100 lines
-written next to it. It is meant for
+The library is about 720 lines of Ruby: some 600 for the agent, 105 for
+the Rails tool generator, and a 12-line script,
+`lib/tiny_agent/storytelling/run.rb`, with 37 lines of YAML in `run.en.yml`
+beside it, for everything it tells about each question. The telling is built on
+[storytelling](https://github.com/offjeff91/storytelling), a gem of about
+1,600 lines written next to it. Most of both was written with an AI coding
+agent: see [How it was built](#how-it-was-built). It is meant for
 learning how an agent works inside: how the loop decides to keep going, how
 tool calls travel between the model and your code, and where a provider
 such as Anthropic plugs in. Read it in an afternoon, run the tests, change things.
@@ -28,6 +30,7 @@ such as Anthropic plugs in. Read it in an afternoon, run the tests, change thing
 [Watching it run](#watching-it-run) ·
 [API reference](#api-reference) ·
 [How it works](#how-it-works) ·
+[How it was built](#how-it-was-built) ·
 [Running the tests](#running-the-tests) ·
 [Exercises](#exercises)
 
@@ -726,7 +729,7 @@ message is built, and a field the role does not have raises
 | `lib/tiny_agent/storytelling/run.rb` | The script, the only file that knows storytelling: it tells `run.story`, defines `TinyAgent.narrate`, and records each question. |
 
 `Storytelling.tell`, `Narrated`, `Chronicle`, `Story`, `Narrator`, `Narration`, `listen`,
-`publish` and the recorders come from the storytelling gem: see [its README](../storytelling/README.md#api-reference).
+`publish` and the recorders come from the storytelling gem: see [its README](https://github.com/offjeff91/storytelling#under-the-script).
 
 ### Tools
 
@@ -997,9 +1000,32 @@ the history that shows the change.
 - **Testable without the network.** `FakeLLM` is a scripted adapter; every
   test of the loop runs against it.
 
+## How it was built
+
+In two parts, and the difference matters if you are judging the code or
+its author:
+
+- **By hand, as lessons.** The first commits, up to
+  [`e0a94ff`](https://github.com/offjeff91/tiny-agent/tree/e0a94ff), are
+  one 119-line file that I typed line by line to learn the loop: call the
+  model, loop while `stop_reason` is `tool_use`, answer every tool call,
+  cap a question at 6 model calls, turn tool failures into error results.
+- **With an AI coding agent.** Everything after that commit was written
+  with Claude Code on 4 December 2026, with me directing: the split into
+  files, the provider adapter, configuration, the Rails pieces, the tool
+  generator, the telling, the tests and this README. The commit history
+  shows that pace.
+
+No application uses it in production, and neither gem is on RubyGems.
+
 ## Running the tests
 
+The Gemfile reads storytelling from a clone beside this one, so get both:
+
 ```
+git clone https://github.com/offjeff91/storytelling
+git clone https://github.com/offjeff91/tiny-agent
+cd tiny-agent
 bundle install
 bundle exec rake test        # both suites
 bundle exec rake test:lib    # the gem
