@@ -34,7 +34,7 @@ module TinyAgent
           while response.tool_use?
             turn = run_tools(response)
             turn.proposals.each { |proposal| proposed(proposal) }
-            @history = history.tool_turn(response, turn.results)
+            @history = history.tool_turn(response, turn.answers(response.tool_calls))
             response = ask_model
           end
           conclude(response)

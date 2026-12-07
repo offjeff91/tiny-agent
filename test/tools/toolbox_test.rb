@@ -49,14 +49,16 @@ class ToolboxTest < Minitest::Test
   end
 
   def test_a_write_is_proposed_and_its_action_does_not_run
-    turn = write_toolbox.run_all([FakeLLM.call("toolu_1", "delete_note", {id: 1})], owner: "ana")
+    calls = [FakeLLM.call("toolu_1", "delete_note", {id: 1})]
+    turn = write_toolbox.run_all(calls, owner: "ana")
 
     assert_empty @note.deleted
     proposal = turn.proposals.first
     assert_equal ["delete_note", {id: 1}, "ana"], [proposal.tool, proposal.input, proposal.owner]
-    assert_match(/Nothing has changed yet/, turn.results.first.content)
-    assert_match(/must confirm/, turn.results.first.content)
-    refute turn.results.first.error
+    answer = turn.answers(calls).first
+    assert_match(/Nothing has changed yet/, answer.content)
+    assert_match(/must confirm/, answer.content)
+    refute answer.error
   end
 
   def test_keys_outside_the_schema_never_reach_the_proposal
@@ -86,8 +88,8 @@ class ToolboxTest < Minitest::Test
 
     assert_equal [{word: "a"}], @echo.inputs
     assert_empty @note.deleted
-    assert_equal ["toolu_1", "toolu_2"], turn.results.map(&:tool_call_id)
-    assert_equal "echo a", turn.results.first.content
+    assert_equal ["toolu_1", "toolu_2"], turn.answers(calls).map(&:tool_call_id)
+    assert_equal "echo a", turn.answers(calls).first.content
     assert_equal ["delete_note"], turn.proposals.map(&:tool)
   end
 end

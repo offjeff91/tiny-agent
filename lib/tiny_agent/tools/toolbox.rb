@@ -29,8 +29,9 @@ module TinyAgent
     end
 
     def run_all(calls, owner: nil)
-      done = calls.map { |call| run(call, owner:) }
-      ToolTurn.new(calls:, results: done.map { |item| item.is_a?(Proposal) ? item.result : item }, proposals: done.grep(Proposal))
+      done = calls.zip(calls.map { |call| run(call, owner:) })
+      ran = done.reject { |_, item| item.is_a?(Proposal) }
+      ToolTurn.new(calls: ran.map(&:first), results: ran.map(&:last), proposals: done.map(&:last).grep(Proposal))
     end
 
     private

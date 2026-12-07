@@ -29,9 +29,12 @@ call:
       other: "Asked the model (%{took}). It stopped for a reason the gem does not know."
 
   run_tools:
-    by failed:
-      "false": "Ran %{calls.name} %{calls.input} (%{took}): %{results.content}"
-      "true": "Ran %{calls.name} %{calls.input} (%{took}). It failed: %{results.content}"
+    by outcome:
+      ran: "Ran %{calls.name} %{calls.input} (%{took}): %{results.content}"
+      failed: "Ran %{calls.name} %{calls.input} (%{took}). It failed: %{results.content}"
+      proposed: "Ran no tool: the model asked only for writes."
+
+  proposed: "Proposed %{tool} %{input}: nothing runs until the user confirms."
 
   provider_failed:
     by retryable:
