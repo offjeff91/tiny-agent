@@ -68,8 +68,8 @@ class RunTest < Minitest::Test
     assert_equal 2, run.turns
     assert_equal [
       user("Hi"),
-      {role: :assistant, text: "", tool_calls: [call]},
-      {role: :tool, results: [tool_result("toolu_1", "echo a")]}
+      TinyAgent::Message::Assistant.new(tool_calls: [call]),
+      TinyAgent::Message::Tool.new(results: [tool_result("toolu_1", "echo a")])
     ], sent_on(2)
   end
 
@@ -77,7 +77,7 @@ class RunTest < Minitest::Test
     call = FakeLLM.call("toolu_1", "echo", {word: "x" * 20_000})
     run_with(FakeLLM.tool_use(call), FakeLLM.text("Done")).call
 
-    content = sent_on(2).last[:results].first.content
+    content = sent_on(2).last.results.first.content
     assert_equal 12_000, content.byteindex("\n[cut:")
     assert content.end_with?("\n[cut: showing the first 12000 of 20005 bytes]")
   end
@@ -86,7 +86,7 @@ class RunTest < Minitest::Test
     call = FakeLLM.call("toolu_1", "echo", {word: "ã" * 10_000}) # 2 bytes each, after the 5 bytes of "echo "
     run_with(FakeLLM.tool_use(call), FakeLLM.text("Done")).call
 
-    content = sent_on(2).last[:results].first.content
+    content = sent_on(2).last.results.first.content
     assert content.valid_encoding?
     assert_equal 11_999, content.byteindex("\n[cut:")
   end
@@ -95,7 +95,7 @@ class RunTest < Minitest::Test
     call = FakeLLM.call("toolu_1", "echo", {word: "x" * 11_995})
     run_with(FakeLLM.tool_use(call), FakeLLM.text("Done")).call
 
-    assert_equal 12_000, sent_on(2).last[:results].first.content.bytesize
+    assert_equal 12_000, sent_on(2).last.results.first.content.bytesize
   end
 
   def test_each_model_call_gets_the_time_left_until_the_deadline
@@ -168,22 +168,22 @@ class RunTest < Minitest::Test
       FakeLLM.text("Done")
     ).call
 
-    assert_equal [:user, :assistant, :tool], sent_on(2).map { |message| message[:role] }
-    assert_equal [tool_result("toolu_1", "echo a"), tool_result("toolu_2", "echo b")], sent_on(2).last[:results]
+    assert_equal [TinyAgent::Message::User, TinyAgent::Message::Assistant, TinyAgent::Message::Tool], sent_on(2).map(&:class)
+    assert_equal [tool_result("toolu_1", "echo a"), tool_result("toolu_2", "echo b")], sent_on(2).last.results
   end
 
   def test_a_tool_that_raises_sends_an_error_result_and_the_run_goes_on
     result = run_with(FakeLLM.tool_use(FakeLLM.call("toolu_1", "boom")), FakeLLM.text("Sorry")).call
 
     assert_equal :ok, result.status
-    assert_equal [tool_result("toolu_1", "Error: kaboom", error: true)], sent_on(2).last[:results]
+    assert_equal [tool_result("toolu_1", "Error: kaboom", error: true)], sent_on(2).last.results
   end
 
   def test_an_unknown_tool_sends_an_error_result_and_runs_nothing
     run_with(FakeLLM.tool_use(FakeLLM.call("toolu_1", "missing")), FakeLLM.text("Sorry")).call
 
     assert_empty @echo.inputs
-    assert_equal [tool_result("toolu_1", "Error: unknown tool missing", error: true)], sent_on(2).last[:results]
+    assert_equal [tool_result("toolu_1", "Error: unknown tool missing", error: true)], sent_on(2).last.results
   end
 
   def test_stops_with_turn_limit_after_max_calls_without_running_the_last_tools

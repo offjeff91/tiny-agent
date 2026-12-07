@@ -54,11 +54,11 @@ module TinyAgent
 
       def to_api(message)
         case message
-        in {role: :user, text:}
+        in Message::User(text:)
           {role: "user", content: text}
-        in {role: :assistant, text:, tool_calls:}
+        in Message::Assistant(text:, tool_calls:)
           {role: "assistant", content: text_blocks(text) + tool_calls.map { |call| tool_use_block(call) }}
-        in {role: :tool, results:}
+        in Message::Tool(results:)
           {role: "user", content: results.map { |result| tool_result_block(result) }}
         end
       end

@@ -3,8 +3,7 @@ module TinyAgent
     # One question: ask the model, run the tools it asks for, repeat until it
     # answers. Each limit, in run/, wraps one of the hooks below: ask_model,
     # chat, run_tools, run_tool.
-    # messages: {role: :user, text:}, {role: :assistant, text:, tool_calls:},
-    # {role: :tool, results:}.
+    # messages are Message::User, Message::Assistant and Message::Tool.
     class Run
       extend Forwardable
 
@@ -20,7 +19,7 @@ module TinyAgent
         @setup = setup
         @question = question
         @history_size = history.size
-        @messages = history + [{role: :user, text: question}]
+        @messages = history + [Message::User.new(text: question)]
         @turns = 0
       end
 
@@ -53,12 +52,12 @@ module TinyAgent
       def stop(status) = throw(:stop, Result.new(status:, text: ""))
 
       def add_tool_turn(response, results)
-        messages << {role: :assistant, text: response.text, tool_calls: response.tool_calls}
-        messages << {role: :tool, results:}
+        messages << Message::Assistant.new(text: response.text, tool_calls: response.tool_calls)
+        messages << Message::Tool.new(results:)
       end
 
       def conclude(response)
-        messages << {role: :assistant, text: response.text, tool_calls: []} if response.stop == :done
+        messages << Message::Assistant.new(text: response.text) if response.stop == :done
         Result.from(response)
       end
     end

@@ -9,7 +9,7 @@ class AnthropicProviderTest < Minitest::Test
 
   def test_sends_model_max_tokens_and_tools
     tools = [{name: "echo", description: "", input_schema: {}}]
-    provider_with(FakeClient.text("Hi")).chat(messages: [{role: :user, text: "Hi"}], tools:)
+    provider_with(FakeClient.text("Hi")).chat(messages: [TinyAgent::Message::User.new(text: "Hi")], tools:)
 
     request = @sdk.requests.first
     assert_equal "test-model", request[:model]
@@ -64,15 +64,21 @@ class AnthropicProviderTest < Minitest::Test
     assert_equal 16_000, @sdk.requests.first[:max_tokens]
   end
 
+  def test_a_message_that_is_not_one_of_the_gems_types_is_refused
+    assert_raises(NoMatchingPatternError) do
+      provider_with(FakeClient.text("Hi")).chat(messages: [{role: :user, text: "Hi"}], tools: [])
+    end
+  end
+
   def test_translates_each_kind_of_message_to_the_messages_api
     call = FakeLLM.call("toolu_1", "echo", {word: "a"})
     messages = [
-      {role: :user, text: "Hi"},
-      {role: :assistant, text: "Let me check.", tool_calls: [call]},
-      {role: :tool, results: [
+      TinyAgent::Message::User.new(text: "Hi"),
+      TinyAgent::Message::Assistant.new(text: "Let me check.", tool_calls: [call]),
+      TinyAgent::Message::Tool.new(results: [
         TinyAgent::ToolResult.new(tool_call_id: "toolu_1", content: "echo a"),
         TinyAgent::ToolResult.new(tool_call_id: "toolu_2", content: "Error: kaboom", error: true)
-      ]}
+      ])
     ]
     provider_with(FakeClient.text("Done")).chat(messages:, tools: [])
 
@@ -91,7 +97,7 @@ class AnthropicProviderTest < Minitest::Test
 
   def test_an_assistant_message_without_text_sends_only_tool_use_blocks
     call = FakeLLM.call("toolu_1", "echo")
-    provider_with(FakeClient.text("Done")).chat(messages: [{role: :assistant, text: "", tool_calls: [call]}], tools: [])
+    provider_with(FakeClient.text("Done")).chat(messages: [TinyAgent::Message::Assistant.new(tool_calls: [call])], tools: [])
 
     assert_equal [{type: "tool_use", id: "toolu_1", name: "echo", input: {}}], @sdk.requests.first[:messages].first[:content]
   end
@@ -102,7 +108,7 @@ class AnthropicProviderTest < Minitest::Test
       FakeClient.call("toolu_1", "echo", {word: "a"}),
       FakeClient::TextBlock.new(:text, "check.")
     ])
-    response = provider_with(reply).chat(messages: [{role: :user, text: "Hi"}], tools: [])
+    response = provider_with(reply).chat(messages: [TinyAgent::Message::User.new(text: "Hi")], tools: [])
 
     assert_equal TinyAgent::Response.new(stop: :tool_use, text: "Let me check.", tool_calls: [FakeLLM.call("toolu_1", "echo", {word: "a"})]), response
   end

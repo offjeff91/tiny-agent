@@ -94,6 +94,6 @@ class ConfigurationTest < Minitest::Test
     agent.ask("Rent?")
     agent.ask("And groceries?")
 
-    assert_equal ["Rent?", "900", "And groceries?"], llm.requests[1][:messages].map { |message| message[:text] }
+    assert_equal ["Rent?", "900", "And groceries?"], llm.requests[1][:messages].map(&:text)
   end
 end

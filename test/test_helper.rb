@@ -8,9 +8,9 @@ require_relative "fake_clock"
 # Builders for the gem's message hashes and tool results, so a test reads
 # like the history it expects.
 module MessageHelpers
-  def user(text) = {role: :user, text:}
+  def user(text) = TinyAgent::Message::User.new(text:)
 
-  def answer(text) = {role: :assistant, text:, tool_calls: []}
+  def answer(text) = TinyAgent::Message::Assistant.new(text:)
 
   def tool_result(id, content, error: false) = TinyAgent::ToolResult.new(tool_call_id: id, content:, error:)
 

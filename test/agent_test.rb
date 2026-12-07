@@ -83,7 +83,7 @@ class AgentTest < Minitest::Test
 
     agent.ask("Echo a")
 
-    assert_equal [:user, :assistant, :tool, :assistant], agent.messages.map { |message| message[:role] }
+    assert_equal [TinyAgent::Message::User, TinyAgent::Message::Assistant, TinyAgent::Message::Tool, TinyAgent::Message::Assistant], agent.messages.map(&:class)
   end
 
   def test_keep_leaves_out_a_question_that_does_not_end_ok

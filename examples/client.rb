@@ -66,7 +66,7 @@ class PretendModel
   def chat(messages:, tools:, timeout: nil)
     sleep(rand(0.4..1.0))
     last = messages.last
-    response = (last[:role] == :tool) ? after_tools(messages, last[:results].last) : first_reply(last[:text].downcase)
+    response = last.is_a?(TinyAgent::Message::Tool) ? after_tools(messages, last.results.last) : first_reply(last.text.downcase)
     with_usage(response, messages)
   end
 
@@ -82,7 +82,7 @@ class PretendModel
 
   # What to do with the result of the tool it asked for last.
   def after_tools(messages, result)
-    asked = messages.filter_map { |message| message[:tool_calls] }.flatten
+    asked = messages.grep(TinyAgent::Message::Assistant).flat_map(&:tool_calls)
     return answer("Sorry, I could not look that up (#{result.content}).") if result.error
 
     case asked.last.name
@@ -118,7 +118,7 @@ class Narrated
   end
 
   def chat(messages:, tools:, timeout: nil)
-    show_tool_results(messages.last[:results]) if messages.last[:role] == :tool
+    show_tool_results(messages.last.results) if messages.last.is_a?(TinyAgent::Message::Tool)
     say "→ asking the model (#{messages.size} #{(messages.size == 1) ? "message" : "messages"}, #{tools.size} tools)..."
     response = @llm.chat(messages:, tools:, timeout:)
     response.tool_calls.each { |call| say "← it wants to run #{call.name} #{JSON.generate(call.input)}" }

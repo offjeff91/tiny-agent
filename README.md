@@ -654,7 +654,7 @@ instead, with `ANTHROPIC_API_KEY` set; that one costs tokens.
 | `new(llm:, toolbox: Toolbox.new([]), keep: false, max_calls: 6, deadline: 75)` | An agent; all but `keep` become its `setup`, a `Run::Setup`, with `max_calls` and `deadline` as its `Limits`. `llm` is any object with `chat(messages:, tools:, timeout:)` returning a `Response`; `timeout` is the seconds left for that call. |
 | `ask(question)` | A `Result`. With `keep: true`, the question is sent after `messages`, and it and its answer are added to `messages` when the status is `:ok`. Hands the story's record to every recorder, also when the question raises. |
 | `run(question, history: [])` | An `Agent::Run`, not started. `history` is earlier messages to send before the question. |
-| `messages` | The conversation's history, an array of message hashes. Always empty without `keep: true`. |
+| `messages` | The conversation's history, an array of `Message` values. Always empty without `keep: true`. |
 | `setup` | The `Run::Setup` every question of this agent shares. |
 
 ### `TinyAgent::Agent::Run`
@@ -669,13 +669,19 @@ instead, with `ANTHROPIC_API_KEY` set; that one costs tokens.
 
 ### Messages
 
-Every message in a history is one of three hashes:
+Every message in a history is one of three types, one per role, in
+`lib/tiny_agent/message.rb`:
 
 ```ruby
-{role: :user, text: "How much did I spend on rent?"}
-{role: :assistant, text: "", tool_calls: [ToolCall, ...]}   # tool_calls is [] for a plain answer
-{role: :tool, results: [ToolResult, ...]}
+Message::User.new(text: "How much did I spend on rent?")
+Message::Assistant.new(text: "", tool_calls: [ToolCall, ...])   # both default to empty
+Message::Tool.new(results: [ToolResult, ...])                   # one per ToolCall before it
 ```
+
+They are `Data`: a misspelled field raises `ArgumentError` where the
+message is built, and a field the role does not have raises
+`NoMethodError` where it is read. Each adapter matches them by type
+(`in Message::Tool(results:)`), so anything else is refused there.
 
 ### `TinyAgent::Agent::Run::Setup`
 
