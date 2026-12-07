@@ -708,8 +708,9 @@ Every message in a history is one of three hashes:
 | Name | What it is |
 |---|---|
 | `Providers.build(name, **options)` | Builds the adapter for `name`. |
-| `Providers::Anthropic.new(model:, max_tokens: 16_000, api_key: nil, client: nil)` | The Anthropic adapter. `client` is for tests: anything with `messages.create`; with it, no key is needed. `chat(..., timeout:)` sends `request_options: {timeout:, max_retries: 0}`: the SDK's limit is per attempt and it retries twice by default, so retries are off and one call cannot outlast the time left. |
+| `Providers::Anthropic.new(model:, max_tokens: 16_000, api_key: nil, client: nil)` | The Anthropic adapter. `client` is for tests: anything with `messages.create`; with it, no key is needed. `chat(..., timeout:)` sends `request_options: {timeout:, max_retries: 0}`: the SDK's limit is per attempt and it retries twice by default, so the SDK's retries are off and one call cannot outlast the time left. A 429 or 529 is raised as `Providers::Busy`, with the server's `retry-after`. |
 | `UnknownProvider`, `MissingDependency`, `MissingApiKey` | The errors in [Errors at boot](#errors-at-boot). |
+| `Busy` | What an adapter raises when the provider is busy for now (too many requests, overloaded); `retry_after` is the seconds it asked to wait, or `nil`. The run asks again. |
 
 ## How it works
 
@@ -849,6 +850,7 @@ is part of the `while` condition and not an early `return`.
 | The model keeps asking for tools | `Agent::Run` | `:turn_limit` after `max_calls` calls (6 by default). |
 | The question takes too long | `Agent::Run` | `:timed_out` once `deadline` (75 s by default) has passed, checked before each step; no further model call or tool runs. Not kept in a conversation's history. |
 | A tool returns a huge result | `Agent::Run`, with `ToolResult#capped` | Cut at 12,000 bytes (`Agent::Run::MAX_RESULT_BYTES`, not configurable yet), with a note telling the model it is partial; the loop continues. |
+| The provider is busy (429, 529) | `Agent::Run#send_message` | Asked again up to twice (`Agent::Run::MAX_RETRIES`), after the wait the server asked for, or 1 then 2 seconds; only if the pause ends before the deadline. Otherwise, as below. The story shows one model call, with the time of every try. |
 | The adapter raises (network, rate limit) | `narrate` in `Agent::Run` records it and re-raises | The story ends `:error` with the message and is recorded; the caller gets the exception. |
 | A recorder raises | `Agent#ask` | A warning; the answer is returned anyway. |
 
