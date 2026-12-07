@@ -59,6 +59,31 @@ class RunTest < Minitest::Test
     ], sent_on(2)
   end
 
+  def test_cuts_a_long_tool_result_and_tells_the_model
+    call = FakeLLM.call("toolu_1", "echo", {word: "x" * 20_000})
+    run_with(FakeLLM.tool_use(call), FakeLLM.text("Done")).call
+
+    content = sent_on(2).last[:results].first.content
+    assert_equal 12_000, content.byteindex("\n[cut:")
+    assert content.end_with?("\n[cut: showing the first 12000 of 20005 bytes]")
+  end
+
+  def test_a_cut_never_leaves_half_a_character
+    call = FakeLLM.call("toolu_1", "echo", {word: "ã" * 10_000}) # 2 bytes each, after the 5 bytes of "echo "
+    run_with(FakeLLM.tool_use(call), FakeLLM.text("Done")).call
+
+    content = sent_on(2).last[:results].first.content
+    assert content.valid_encoding?
+    assert_equal 11_999, content.byteindex("\n[cut:")
+  end
+
+  def test_a_result_at_the_limit_is_sent_whole
+    call = FakeLLM.call("toolu_1", "echo", {word: "x" * 11_995})
+    run_with(FakeLLM.tool_use(call), FakeLLM.text("Done")).call
+
+    assert_equal 12_000, sent_on(2).last[:results].first.content.bytesize
+  end
+
   def test_answers_every_tool_call_of_one_response_in_one_message
     run_with(
       FakeLLM.tool_use(FakeLLM.call("toolu_1", "echo", {word: "a"}), FakeLLM.call("toolu_2", "echo", {word: "b"})),

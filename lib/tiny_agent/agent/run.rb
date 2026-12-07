@@ -17,6 +17,11 @@ module TinyAgent
     # story once call has started. clock is for tests: anything with call
     # returning the current Time.
     class Run
+      # The most bytes of one tool result sent to the model. Every result is
+      # sent again on each later call of the question, so its size is paid
+      # for more than once.
+      MAX_RESULT_BYTES = 12_000
+
       # The history of this question (with the model's final answer once it
       # is done) and the number of model calls.
       attr_reader :messages, :turns
@@ -51,7 +56,7 @@ module TinyAgent
       end
 
       def run_tool(call)
-        toolbox.find(call.name).result_for(call)
+        toolbox.find(call.name).result_for(call).capped(MAX_RESULT_BYTES)
       end
 
       # Why the loop stopped. A model that still wants tools hit max_calls.

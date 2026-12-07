@@ -2,9 +2,9 @@
 
 A small LLM agent loop in plain Ruby, written to be read.
 
-The whole library is about 720 lines: some 580 for the agent, and 140
-in one script, `lib/tiny_agent/storytelling.rb`, for everything it tells
-about each question, built on
+The whole library is about 630 lines of Ruby: some 615 for the agent,
+and a 12-line script, `lib/tiny_agent/storytelling.rb`, with its words in
+`storytelling.en.yml`, for everything it tells about each question, built on
 [storytelling](../storytelling), a gem of about 1,100 lines
 written next to it. It is meant for
 learning how an agent works inside: how the loop decides to keep going, how
@@ -103,6 +103,7 @@ Without that require, the agent answers the same and tells nothing: no
 | `model` | none, required | the Anthropic adapter | The model id sent with every request. |
 | `max_tokens` | `16_000` | the Anthropic adapter | The most tokens one reply may use. A reply that hits it ends the question as `:truncated`. |
 | `max_calls` | `6` | `Agent::Run` | The most model calls for one question. A question that needs more ends as `:turn_limit`. |
+| tool result size | `12_000` bytes | `Agent::Run` | The most bytes of one tool result sent to the model; a longer one is cut and ends with `[cut: showing the first 12000 of N bytes]`. The constant `Agent::Run::MAX_RESULT_BYTES`, not configurable yet. |
 | `llm` | none | `TinyAgent.configure` | An adapter already built, used instead of `provider`. Meant for tests. Only `max_calls` may go with it. |
 | `pricing` | none | `Usage#cost` | What you pay per million input and output tokens, keyed like `Usage`: `input_tokens`, `output_tokens`. Without it, stories have no cost. |
 | `log` (Storytelling) | `false` | `Recorders::Log` | `true` writes the [story](#seeing-what-happened) of each question to `logger`. |
@@ -836,6 +837,7 @@ is part of the `while` condition and not an early `return`.
 | The reply was cut off by the token limit | `Result.from` | `:truncated`, with the partial text. No tools run. |
 | The model refused | `Result.from` | `:refused`. |
 | The model keeps asking for tools | `Agent::Run` | `:turn_limit` after `max_calls` calls (6 by default). |
+| A tool returns a huge result | `Agent::Run`, with `ToolResult#capped` | Cut at 12,000 bytes (`Agent::Run::MAX_RESULT_BYTES`, not configurable yet), with a note telling the model it is partial; the loop continues. |
 | The adapter raises (network, rate limit) | `narrate` in `Agent::Run` records it and re-raises | The story ends `:error` with the message and is recorded; the caller gets the exception. |
 | A recorder raises | `Agent#ask` | A warning; the answer is returned anyway. |
 
