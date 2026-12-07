@@ -15,7 +15,7 @@ module TinyAgent
     # in run/, prepended below: it wraps one of the loop's methods and calls
     # super. A limit that ends the question calls stop with its Result.
     #
-    # The run has no telling in it either. lib/tiny_agent/storytelling.rb,
+    # The run has no telling in it either. lib/tiny_agent/storytelling/run.rb,
     # the script, tells storytelling that call is the story and send_message
     # and run_tool its steps; from there each run tells a story, readable as
     # story once call has started. clock is Clock, or a fake one in tests:

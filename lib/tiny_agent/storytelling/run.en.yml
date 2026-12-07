@@ -1,4 +1,4 @@
-# The words of tiny_agent's stories, laid out like storytelling.rb, the
+# The words of tiny_agent's stories, laid out like run.rb, the
 # script with the same name. Four kinds of key:
 #   a method's name   call, and the steps inside it: send_message, run_tool
 #   by <field>        the member of the method's value that picks the line

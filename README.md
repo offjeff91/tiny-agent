@@ -3,8 +3,8 @@
 A small LLM agent loop in plain Ruby, written to be read.
 
 The whole library is about 630 lines of Ruby: some 615 for the agent,
-and a 12-line script, `lib/tiny_agent/storytelling.rb`, with its words in
-`storytelling.en.yml`, for everything it tells about each question, built on
+and a 12-line script, `lib/tiny_agent/storytelling/run.rb`, with its words in
+`run.en.yml` beside it, for everything it tells about each question, built on
 [storytelling](../storytelling), a gem of about 1,100 lines
 written next to it. It is meant for
 learning how an agent works inside: how the loop decides to keep going, how
@@ -79,7 +79,7 @@ TinyAgent.configure(
 ```
 
 Telling what each question did is separate, and optional: it lives in
-`lib/tiny_agent/storytelling.rb`, the only file that uses the storytelling
+`lib/tiny_agent/storytelling/run.rb`, the only file that uses the storytelling
 gem, and loads only when you require it:
 
 ```ruby
@@ -695,7 +695,7 @@ Every message in a history is one of three hashes:
 | Class | Methods |
 |---|---|
 | `Run::Told` | The record behind each story, made by the script and hidden: a `Storytelling::Chronicle` with `question`, `history_size`, `usage` (with its `cost`), `steps`, `status`, `value`, `duration`, `to_h` and `from_h`. Reached through `run.story.told`, or given to recorders. |
-| `lib/tiny_agent/storytelling.rb` | The script, the only file that knows storytelling: it tells `run.story`, defines `TinyAgent.narrate`, and records each question. |
+| `lib/tiny_agent/storytelling/run.rb` | The script, the only file that knows storytelling: it tells `run.story`, defines `TinyAgent.narrate`, and records each question. |
 
 `Storytelling.tell`, `Narrated`, `Chronicle`, `Story`, `Narrator`, `Narration`, `listen`,
 `publish` and the recorders come from the storytelling gem: see [its README](../storytelling/README.md#api-reference).
@@ -734,7 +734,7 @@ Read the files in this order; each builds on the previous ones.
 | `lib/tiny_agent/result.rb` | Why the loop stopped, as a status the caller can act on. |
 | `lib/tiny_agent/agent.rb` | The configuration: adapter, tools, limits, and whether questions share a history. Builds a run per question and hands its story to the recorders. |
 | `lib/tiny_agent/usage.rb` | Tokens as the provider reports them in each `Response`. |
-| `lib/tiny_agent/storytelling.rb` | **Everything told, in one script.** Which method of `Run` is the story, which are its steps, what each response, tool result and status reads like. |
+| `lib/tiny_agent/storytelling/run.rb` | **Everything told, in one script.** Which method of `Run` is the story, which are its steps, what each response, tool result and status reads like. |
 | `lib/tiny_agent/providers/anthropic.rb` | An adapter: translates the gem's messages to the Anthropic Messages API and back. |
 | `lib/tiny_agent/providers.rb` | A factory that picks an adapter by name, and loads its SDK only when used. |
 | `lib/tiny_agent/configuration.rb`, `railtie.rb` | Wiring for apps, including Rails. |
@@ -806,8 +806,8 @@ end
 `Run.ancestors` shows them, in the order they run. A new limit is a new
 module and one `prepend` line; the loop does not change.
 
-The telling is in one script, `lib/tiny_agent/storytelling.rb`, and its
-words in `lib/tiny_agent/storytelling.en.yml`, found by its name next to
+The telling is in one script, `lib/tiny_agent/storytelling/run.rb`, and its
+words in `lib/tiny_agent/storytelling/run.en.yml`, found by its name next to
 it, like a Rails locale. The two are laid out alike: each line of the
 script is a key of the texts file.
 

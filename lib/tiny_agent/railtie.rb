@@ -6,7 +6,7 @@ module TinyAgent
   # use, and Toolbox.from_namespace finds only classes already loaded.
   #
   # A telling: section, when there is one, loads the storytelling script
-  # (lib/tiny_agent/storytelling.rb) and goes to Storytelling.configure for
+  # (lib/tiny_agent/storytelling/run.rb) and goes to Storytelling.configure for
   # TinyAgent. There log: true writes to Rails.logger, and a file:
   # is relative to the app's root, so
   # "log/tiny_agent.jsonl" lands in the app's log folder. recorders: lists

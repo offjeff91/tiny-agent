@@ -23,7 +23,7 @@ module TinyAgent
   # pricing: is what the provider charges, in dollars per million input and
   # output tokens; Usage#cost reads it. How each question is told and saved
   # is not set here: see Storytelling.configure(TinyAgent, ...), after
-  # requiring lib/tiny_agent/storytelling.rb.
+  # requiring lib/tiny_agent/storytelling/run.rb.
   def self.configure(provider: nil, llm: nil, max_calls: 6, deadline: 75, pricing: nil, **provider_options)
     if llm
       ignored = provider_options.keys
