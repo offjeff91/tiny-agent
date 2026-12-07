@@ -1,7 +1,8 @@
 # Stands in for a provider adapter. It answers chat with the Responses of a
 # script, in order, and records every request it receives. A block, when
 # given, runs on each call: a test uses it to move a FakeClock, as if the
-# call took that long.
+# call took that long. An exception in the script is raised instead of
+# answered.
 class FakeLLM
   class ScriptExhausted < StandardError; end
 
@@ -17,8 +18,11 @@ class FakeLLM
     # The run keeps appending to the same array, so store a copy of it.
     @requests << {messages: messages.dup, tools:, timeout:}
     @on_call&.call
-    @responses.shift or raise ScriptExhausted, "no scripted response for call #{@requests.size}"
+    response = @responses.shift or raise ScriptExhausted, "no scripted response for call #{@requests.size}"
+    response.is_a?(Exception) ? raise(response) : response
   end
+
+  def self.busy(retry_after: nil) = TinyAgent::Providers::Busy.new("overloaded", retry_after:)
 
   def self.text(text, stop: :done)
     TinyAgent::Response.new(stop:, text:)

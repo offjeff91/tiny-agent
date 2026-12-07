@@ -12,7 +12,12 @@ class RunTest < Minitest::Test
 
   def run_with(*responses, history: [], max_calls: 6, deadline: 75, clock: FakeClock.new, &on_call)
     @llm = FakeLLM.new(*responses, &on_call)
-    TinyAgent::Agent::Run.new("Hi", llm: @llm, toolbox: @toolbox, max_calls:, deadline:, history:, clock:)
+    @pauses = []
+    pause = ->(seconds) {
+      @pauses << seconds
+      clock.advance(seconds)
+    }
+    TinyAgent::Agent::Run.new("Hi", llm: @llm, toolbox: @toolbox, max_calls:, deadline:, history:, clock:, pause:)
   end
 
   # A clock that stands still, and a run whose every model call takes
@@ -122,6 +127,39 @@ class RunTest < Minitest::Test
     assert_equal 2, run.turns
     assert_equal ["a"], @echo.inputs.map { |input| input[:word] }
     assert_equal [75.0, 74.0], @llm.requests.map { |request| request[:timeout] }
+  end
+
+  def test_a_busy_model_is_asked_again_after_a_pause
+    run = run_taking(0, FakeLLM.busy, FakeLLM.text("Hello"))
+
+    assert_equal TinyAgent::Result.new(status: :ok, text: "Hello"), run.call
+    assert_equal [1], @pauses
+    assert_equal [75.0, 74.0], @llm.requests.map { |request| request[:timeout] }
+    assert_equal 1, run.turns
+  end
+
+  def test_waits_as_long_as_the_server_asked
+    run = run_taking(0, FakeLLM.busy(retry_after: 5), FakeLLM.text("Hello"))
+
+    assert_equal :ok, run.call.status
+    assert_equal [5], @pauses
+  end
+
+  def test_asks_again_twice_at_most_waiting_longer_each_time
+    run = run_taking(0, FakeLLM.busy, FakeLLM.busy, FakeLLM.busy, FakeLLM.text("Hello"))
+
+    assert_raises(TinyAgent::Providers::Busy) { run.call }
+    assert_equal [1, 2], @pauses
+    assert_equal 3, @llm.requests.size
+    assert_equal :error, run.story.told.status
+  end
+
+  def test_does_not_wait_past_the_deadline
+    run = run_taking(9.5, FakeLLM.busy, FakeLLM.text("Hello"), deadline: 10)
+
+    assert_raises(TinyAgent::Providers::Busy) { run.call }
+    assert_empty @pauses
+    assert_equal 1, @llm.requests.size
   end
 
   def test_answers_every_tool_call_of_one_response_in_one_message

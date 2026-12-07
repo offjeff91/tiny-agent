@@ -22,22 +22,34 @@ module TinyAgent
     # time left as its timeout; with none left, the question ends :timed_out
     # before the next step. A slow tool is not stopped: the time is checked
     # only between steps.
+    #
+    # A model call the adapter answers with Providers::Busy (too many
+    # requests, overloaded) is asked again, up to MAX_RETRIES times, after a
+    # pause: the wait the provider asked for, or 1, then 2 seconds. A pause
+    # that would not end before the deadline is not taken: the error goes
+    # on. pause is for tests, like clock: anything with call(seconds).
     class Run
       # The most bytes of one tool result sent to the model. Every result is
       # sent again on each later call of the question, so its size is paid
       # for more than once.
       MAX_RESULT_BYTES = 12_000
 
+      # How many times a busy model call is asked again, and the first pause
+      # in seconds when the provider asks for none; it doubles each time.
+      MAX_RETRIES = 2
+      FIRST_PAUSE = 1
+
       # The history of this question (with the model's final answer once it
       # is done) and the number of model calls.
       attr_reader :messages, :turns
 
-      def initialize(question, llm:, toolbox:, max_calls:, deadline:, history: [], clock: -> { Time.now })
+      def initialize(question, llm:, toolbox:, max_calls:, deadline:, history: [], clock: -> { Time.now }, pause: ->(seconds) { sleep(seconds) })
         @llm = llm
         @toolbox = toolbox
         @max_calls = max_calls
         @deadline = deadline
         @clock = clock
+        @pause = pause
         @question = question
         @history_size = history.size
         @messages = history + [{role: :user, text: question}]
@@ -59,11 +71,20 @@ module TinyAgent
 
       private
 
-      attr_reader :llm, :toolbox, :max_calls, :clock
+      attr_reader :llm, :toolbox, :max_calls, :clock, :pause
 
       def send_message
         @turns += 1
-        llm.chat(messages:, tools: toolbox.definitions, timeout: time_left)
+        retries = 0
+        begin
+          llm.chat(messages:, tools: toolbox.definitions, timeout: time_left)
+        rescue Providers::Busy => e
+          wait = e.retry_after || FIRST_PAUSE * 2**retries
+          raise if retries == MAX_RETRIES || wait >= time_left
+          retries += 1
+          pause.call(wait)
+          retry
+        end
       end
 
       # Seconds until the deadline; zero or less once it has passed.
