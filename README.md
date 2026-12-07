@@ -730,7 +730,7 @@ Read the files in this order; each builds on the previous ones.
 | `lib/tiny_agent/tools/missing_tool.rb` | The Null Object pattern: what the toolbox returns for a tool name the model made up. |
 | `lib/tiny_agent/tools/toolbox.rb` | Finding a tool by name, and discovering every tool in a module by reflection. |
 | `lib/tiny_agent/agent/run.rb` | **The loop.** One run per question: call the model, run tools, record history, repeat. |
-| `lib/tiny_agent/agent/run/` | **The limits**, one module each, prepended to the loop: `deadline.rb`, `busy_retry.rb`, `turn_limit.rb`, `result_cap.rb`. |
+| `lib/tiny_agent/agent/run/` | **The limits**, one module each, included after the loop: `loop.rb`, `deadline.rb`, `busy_retry.rb`, `turn_limit.rb`, `result_cap.rb`. |
 | `lib/tiny_agent/result.rb` | Why the loop stopped, as a status the caller can act on. |
 | `lib/tiny_agent/agent.rb` | The configuration: adapter, tools, limits, and whether questions share a history. Builds a run per question and hands its story to the recorders. |
 | `lib/tiny_agent/usage.rb` | Tokens as the provider reports them in each `Response`. |
@@ -759,7 +759,7 @@ ask(question)
        └─ the script: the story hears how it ended, then is published
 ```
 
-The loop itself is a few lines in `Agent::Run#call`, with no limit and
+The loop itself is a few lines in `Run::Loop#call`, with no limit and
 no telling in it:
 
 ```ruby
@@ -775,26 +775,31 @@ def call
 end
 ```
 
-Each limit is a module of its own in `lib/tiny_agent/agent/run/`,
-prepended to `Run`. It wraps one of the loop's methods, does its part and
-calls `super`; to end the question it calls `stop(status)`:
+`Run` itself only includes the loop, then each limit, and holds the
+question's state. Each limit is a module in `lib/tiny_agent/agent/run/`:
+included after `Loop`, it sits above it, so it wraps one of the loop's
+methods, does its part and calls `super`; to end the question it calls
+`stop(status)`:
 
 ```ruby
 class Run
-  # Read from the bottom up: the last one prepended runs first.
-  prepend Deadline     # 75 s for the whole question; each model call gets the time left
-  prepend BusyRetry    # a busy model is asked again, within the deadline
-  prepend TurnLimit    # max_calls model calls at most
-  prepend ResultCap    # each tool result cut to 12,000 bytes
+  include Loop
+  # Each limit wraps the one above it; the last included runs first.
+  include Deadline
+  include BusyRetry
+  include TurnLimit
+  include ResultCap
 end
 
 module TurnLimit
   def run_tools(response)
-    stop(:turn_limit) if turns >= max_calls
+    stop(:turn_limit) if turns >= limits.max_calls
     super
   end
 end
 ```
+
+Each one is tested alone, in `test/run/`, over a stand-in for what it wraps.
 
 | Module | Wraps | Does |
 |---|---|---|
@@ -804,7 +809,7 @@ end
 | `Run::ResultCap` | `run_tool` | Cuts each tool result with `ToolResult#capped`. |
 
 `Run.ancestors` shows them, in the order they run. A new limit is a new
-module and one `prepend` line; the loop does not change.
+module and one `include` line; the loop does not change.
 
 The telling is in one script, `lib/tiny_agent/storytelling/run.rb`, and its
 words in `lib/tiny_agent/storytelling/run.en.yml`, found by its name next to
