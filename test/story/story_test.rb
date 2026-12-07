@@ -53,6 +53,7 @@ class StoryTest < Minitest::Test
       truncated: %(Cut off at the token limit. Partial answer: "Part"),
       refused: "The model refused to answer.",
       turn_limit: "Stopped at the call limit: the model still wanted tools.",
+      timed_out: "Stopped at the deadline: no time was left for another step.",
       unexpected_stop: "Stopped: the model stopped for a reason the gem does not know.",
       error: "Failed: IOError: connection reset"
     }.each do |status, outcome|
