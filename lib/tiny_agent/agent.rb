@@ -1,23 +1,21 @@
 module TinyAgent
-  # What you configure: the model adapter, tools and limits. run builds a
-  # Run with this configuration, and ask runs one.
+  # What you configure: the model adapter, the tools and the Limits. ask
+  # runs one question as a Run.
   #
-  # With keep: true the agent keeps the history, like a chat: each question is
-  # sent after the earlier questions and answers, so "And on groceries?"
-  # makes sense after "How much did I spend on rent?". Only questions that
-  # end :ok enter the history: a truncated, refused, cut-off or timed-out question is
-  # dropped, so the history never ends with tool calls that have no results.
-  # Such an agent holds state, so use one per chat. Without keep,
-  # every question starts from nothing and the agent holds no state.
+  # llm is any adapter with chat(messages:, tools:, timeout:) returning a
+  # Response, usually built with Providers.build. Without a toolbox the agent
+  # offers no tools.
   #
-  # llm is any adapter with chat(messages:, tools:, timeout:) returning a Response,
-  # usually built with Providers.build from the app's configuration. The
-  # tools come from the app too; without a toolbox the agent has none.
+  # With keep: true the agent is a chat: each question is sent after the
+  # earlier questions and answers, so "And on groceries?" makes sense after
+  # "How much did I spend on rent?". Only a question that ends :ok enters the
+  # history, so it never ends with tool calls that have no results. Such an
+  # agent holds state: use one per chat. Without keep, it holds none.
   class Agent
     # The history sent before the next question: always empty without keep.
     attr_reader :messages
 
-    # limits are the keywords of Limits: max_calls:, deadline:.
+    # limits are Limits' keywords: max_calls:, deadline:.
     def initialize(llm:, toolbox: Toolbox.new([]), keep: false, **limits)
       @llm = llm
       @toolbox = toolbox

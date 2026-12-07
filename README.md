@@ -651,7 +651,7 @@ instead, with `ANTHROPIC_API_KEY` set; that one costs tokens.
 
 | Method | Returns |
 |---|---|
-| `new(llm:, toolbox: Toolbox.new([]), max_calls: 6, deadline: 75, keep: false)` | An agent. `llm` is any object with `chat(messages:, tools:, timeout:)` returning a `Response`; `timeout` is the seconds left for that call. |
+| `new(llm:, toolbox: Toolbox.new([]), keep: false, max_calls: 6, deadline: 75)` | An agent; `max_calls` and `deadline` become its `Agent::Limits`. `llm` is any object with `chat(messages:, tools:, timeout:)` returning a `Response`; `timeout` is the seconds left for that call. |
 | `ask(question)` | A `Result`. With `keep: true`, the question is sent after `messages`, and it and its answer are added to `messages` when the status is `:ok`. Hands the story's record to every recorder, also when the question raises. |
 | `run(question, history: [])` | An `Agent::Run`, not started. `history` is earlier messages to send before the question. |
 | `messages` | The conversation's history, an array of message hashes. Always empty without `keep: true`. |
@@ -660,6 +660,7 @@ instead, with `ANTHROPIC_API_KEY` set; that one costs tokens.
 
 | Method | Returns |
 |---|---|
+| `new(question, llm:, toolbox:, limits: Limits.new, history: [], clock: Clock)` | A run for one question, not started. `clock` answers `call` (now) and `sleep(seconds)`; tests pass a fake one. |
 | `call` | A `Result`. Runs the loop once; call it once. |
 | `messages` | The history of this question, in the gem's message format (below). |
 | `turns` | How many times the model was called. |
@@ -674,6 +675,10 @@ Every message in a history is one of three hashes:
 {role: :assistant, text: "", tool_calls: [ToolCall, ...]}   # tool_calls is [] for a plain answer
 {role: :tool, results: [ToolResult, ...]}
 ```
+
+### `TinyAgent::Agent::Limits`
+
+`Data.define(:max_calls, :deadline)`, with defaults `6` and `75`: how far one question may go.
 
 ### Value types
 
@@ -955,9 +960,9 @@ the history that shows the change.
   A question that raises is still recorded, then raises again.
 - **No price table.** Prices change and differ by model and contract, so
   they come from the app's configuration.
-- **A clock you can replace.** `Run` and `JsonLines` take a `clock:`, a
-  lambda returning `Time.now`, so tests use a fake clock and check exact
-  durations and retention.
+- **A clock you can replace.** `Run` takes a `clock:` with `call` (now)
+  and `sleep(seconds)`, `TinyAgent::Clock` by default, so tests use a fake
+  clock: exact durations, and a retry's pause that waits for nothing.
 - **Testable without the network.** `FakeLLM` is a scripted adapter; every
   test of the loop runs against it.
 
