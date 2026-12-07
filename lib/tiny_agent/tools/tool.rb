@@ -3,16 +3,10 @@ module TinyAgent
   # name, description, input_schema and call(input); Tool turns them into the
   # definition handed to the provider and into the ToolResult sent back.
   class Tool
-    def name
-      raise NotImplementedError, "#{self.class} must define name"
-    end
-
-    def description
-      raise NotImplementedError, "#{self.class} must define description"
-    end
-
-    def input_schema
-      raise NotImplementedError, "#{self.class} must define input_schema"
+    %w[name description input_schema].each do |method|
+      define_method(method) do
+        raise NotImplementedError, "#{self.class} must define #{method}"
+      end
     end
 
     def call(_input)
