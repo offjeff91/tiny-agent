@@ -26,6 +26,24 @@ class ToolTest < Minitest::Test
     assert_equal tool_result("toolu_2", "Error: kaboom", error: true), result
   end
 
+  def test_result_for_cuts_a_long_result_and_says_so
+    long = Class.new(TestTools::Echo) {
+      def max_content = 5
+      def call(_input) = "abcdefgh"
+    }
+
+    assert_equal tool_result("toolu_1", "abcde\n[cut: 3 more characters]"), long.new.result_for(FakeLLM.call("toolu_1", "echo"))
+  end
+
+  def test_result_for_keeps_a_result_at_the_limit_whole
+    exact = Class.new(TestTools::Echo) {
+      def max_content = 5
+      def call(_input) = "abcde"
+    }
+
+    assert_equal tool_result("toolu_1", "abcde"), exact.new.result_for(FakeLLM.call("toolu_1", "echo"))
+  end
+
   def test_a_subclass_without_call_fails_loudly
     no_call = Class.new(TinyAgent::Tool)
 

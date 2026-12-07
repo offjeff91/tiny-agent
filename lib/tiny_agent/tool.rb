@@ -19,6 +19,11 @@ module TinyAgent
       raise NotImplementedError, "#{self.class} must define call"
     end
 
+    # Most characters of a result sent back to the model: a tool that
+    # returns a whole file or table would fill the context window, and every
+    # later call pays for it again. A subclass can return another number.
+    def max_content = 20_000
+
     def definition
       {name: name, description: description, input_schema: input_schema}
     end
@@ -28,9 +33,18 @@ module TinyAgent
     # NotImplementedError is not a StandardError, so a subclass that forgot
     # to define call still fails loudly instead of reaching the model.
     def result_for(tool_call)
-      ToolResult.new(tool_call_id: tool_call.id, content: call(tool_call.input).to_s)
+      ToolResult.new(tool_call_id: tool_call.id, content: capped(call(tool_call.input).to_s))
     rescue => e
-      ToolResult.new(tool_call_id: tool_call.id, content: "Error: #{e.message}", error: true)
+      ToolResult.new(tool_call_id: tool_call.id, content: capped("Error: #{e.message}"), error: true)
+    end
+
+    private
+
+    # The text cut to max_content, with a note so the model knows it saw
+    # only the start.
+    def capped(text)
+      return text if text.length <= max_content
+      "#{text[0, max_content]}\n[cut: #{text.length - max_content} more characters]"
     end
   end
 end
