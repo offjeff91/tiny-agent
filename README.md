@@ -199,7 +199,7 @@ In Rails, [the generator](#the-tool-generator) writes the skeleton for you.
 result = TinyAgent.agent.ask("How much did I spend on rent?")
 ```
 
-`ask` returns a `TinyAgent::Result` with two fields, `status` and `text`:
+`ask` returns a `TinyAgent::Result` with `status`, `text` and, for a provider failure, `failure`:
 
 | `status` | Meaning | `text` |
 |---|---|---|
@@ -207,7 +207,8 @@ result = TinyAgent.agent.ask("How much did I spend on rent?")
 | `:truncated` | The answer hit `max_tokens`. No tools ran. | The partial answer. |
 | `:refused` | The model declined to answer. | `""` |
 | `:turn_limit` | The model still wanted tools after `max_calls` calls. | `""` |
-| `:timed_out` | The `deadline` passed before the next step. Tools the last reply asked for did not run. | `""` |
+| `:timed_out` | The `deadline` passed before the next step, or the model call timed out. Tools the last reply asked for did not run. | `""` |
+| `:provider_error` | The call to the provider failed. `failure` says how (`:busy`, `:unavailable`, `:rejected`, `:failed`), and `retryable?` whether asking again later may help. No tool runs after it. | `""` |
 | `:unexpected_stop` | The model stopped for a reason the gem does not know. | `""` |
 
 `TinyAgent.agent` builds an `Agent` with the configured adapter and the
@@ -280,8 +281,11 @@ Took 602 ms; model calls: 2, tool turns: 1, tokens: 1,283 in, 52 out, cost: $0.0
 The last line, the footer, sums the question up; the cost appears in it
 only when `pricing` is configured. The second line says
 how the question ended: `Answer:`, `Cut off at the token limit`, `The model
-refused`, `Stopped after 6 model calls`, or `Failed: IOError: ...` when the
-question raised. A tool that failed reads `Ran ... It failed: ...`. Texts
+refused`, `Stopped after 6 model calls`, `The provider failed (rejected).`, or
+`Failed: IOError: ...` when the question raised. A tool that failed reads
+`Ran ... It failed: ...`; a failed model call reads `The provider failed
+(unavailable; worth asking again): ...` with the provider's own message,
+which the `Result` never holds. Texts
 longer than 200 characters are cut in the story; what is saved keeps them whole.
 
 ### Behind the story
@@ -714,7 +718,7 @@ message is built, and a field the role does not have raises
 
 | Type | Fields |
 |---|---|
-| `Result` | `status`, `text` (see [the status table](#one-question)). |
+| `Result` | `status`, `text`, `failure` (see [the status table](#one-question)); `retryable?`. |
 | `Response` | `stop` (`:done`, `:tool_use`, `:truncated`, `:refused` or `:other`), `text` (default `""`), `tool_calls` (default `[]`), `usage` (default `Usage.none`). What an adapter returns for one model call. |
 | `ToolCall` | `id`, `name`, `input`. One tool the model asked to run. |
 | `ToolResult` | `tool_call_id`, `content`, `error` (default `false`). The answer to one `ToolCall`. |
@@ -744,9 +748,14 @@ message is built, and a field the role does not have raises
 | Name | What it is |
 |---|---|
 | `Providers.build(name, **options)` | Builds the adapter for `name`. |
-| `Providers::Anthropic.new(model:, max_tokens: 16_000, api_key: nil, client: nil)` | The Anthropic adapter. `client` is for tests: anything with `messages.create`; with it, no key is needed. `chat(..., timeout:)` sends `request_options: {timeout:, max_retries: 0}`: the SDK's limit is per attempt and it retries twice by default, so the SDK's retries are off and one call cannot outlast the time left. A 429 or 529 is raised as `Providers::Busy`, with the server's `retry-after`. |
+| `Providers::Anthropic.new(model:, max_tokens: 16_000, api_key: nil, client: nil)` | The Anthropic adapter. `client` is for tests: anything with `messages.create`; with it, no key is needed. `chat(..., timeout:)` sends `request_options: {timeout:, max_retries: 0}`: the SDK's limit is per attempt and it retries twice by default, so the SDK's retries are off and one call cannot outlast the time left. The SDK's errors become the gem's, below; nothing outside the adapter knows them. |
 | `UnknownProvider`, `MissingDependency`, `MissingApiKey` | The errors in [Errors at boot](#errors-at-boot). |
-| `Busy` | What an adapter raises when the provider is busy for now (too many requests, overloaded); `retry_after` is the seconds it asked to wait, or `nil`. The run asks again. |
+| `Error` | What an adapter raises when a call fails: `kind`, `retryable?` (the kind is in `Providers::RETRYABLE`), `failure` (a `Failure`), and the provider's message. Also, on its own, a reply the SDK could not read (`ConversionError`): kind `:failed`. |
+| `Busy` | Too many requests or overloaded (429, 529); `retry_after` is the seconds it asked to wait, or `nil`. Retryable. The run asks again within the deadline. |
+| `Unavailable` | The network failed (`APIConnectionError`), or the server did (5xx, 408, 409). Retryable. |
+| `Timeout` | The call ran out of time (`APITimeoutError`). Retryable; the question ends `:timed_out`. |
+| `Rejected` | Any other status: a bad key, no permission, a malformed request (400, 401, 403, 404, 422...). Not retryable. |
+| `Failure` | `kind`, `retryable`, `detail`: what the story keeps of a failure. |
 
 ## How it works
 
@@ -761,7 +770,7 @@ Read the files in this order; each builds on the previous ones.
 | `lib/tiny_agent/tools/missing_tool.rb` | The Null Object pattern: what the toolbox returns for a tool name the model made up. |
 | `lib/tiny_agent/tools/toolbox.rb` | Finding a tool by name, and discovering every tool in a module by reflection. |
 | `lib/tiny_agent/agent/run.rb` | **The loop.** One run per question: call the model, run tools, record history, repeat. |
-| `lib/tiny_agent/agent/run/` | **The limits**, one module each, prepended to `Run`: `deadline.rb`, `busy_retry.rb`, `turn_limit.rb`, `result_cap.rb`. |
+| `lib/tiny_agent/agent/run/` | **The limits**, one module each, prepended to `Run`: `provider_failure.rb`, `deadline.rb`, `busy_retry.rb`, `turn_limit.rb`, `result_cap.rb`. |
 | `lib/tiny_agent/result.rb` | Why the loop stopped, as a status the caller can act on. |
 | `lib/tiny_agent/agent.rb` | The configuration: adapter, tools, limits, and whether questions share a history. Builds a run per question and hands its story to the recorders. |
 | `lib/tiny_agent/usage.rb` | Tokens as the provider reports them in each `Response`. |
@@ -778,6 +787,7 @@ ask(question)
   └─ Run.new(question, history)             messages = history + [user question]
        ├─ no time left before the deadline? ─▶ Result :timed_out
        ├─ llm.chat(messages, tools, timeout: time left) ──▶ Response
+       │     provider failed? ─▶ Result :provider_error (a timeout: :timed_out)
        │
        ├─ response.stop == :tool_use and calls < max_calls ?
        │     yes ─▶ no time left? ─▶ Result :timed_out, no tools run
@@ -814,6 +824,7 @@ Each limit is a module in `lib/tiny_agent/agent/run/`, prepended to
 ```ruby
 class Run
   # The last one prepended runs first.
+  prepend ProviderFailure
   prepend Deadline
   prepend BusyRetry
   prepend TurnLimit
@@ -832,6 +843,7 @@ Each one is tested alone, in `test/run/`, over a stand-in for what it wraps.
 
 | Module | Wraps | Does |
 |---|---|---|
+| `Run::ProviderFailure` | `ask_model` | Ends `:provider_error` with the failure's kind when the adapter raises a `Providers::Error`, or `:timed_out` for a `Providers::Timeout`; tells the provider's message as a `provider_failed` step. Any other error goes on raising. |
 | `Run::Deadline` | `call`, `ask_model`, `run_tools`, `chat` | Starts the clock; ends `:timed_out` before a step with no time left; sends the time left as each call's `timeout`. |
 | `Run::BusyRetry` | `chat` | Asks a busy model again (`Providers::Busy`), up to twice, within the deadline. |
 | `Run::TurnLimit` | `run_tools` | Ends `:turn_limit` when the model still wants tools after `max_calls` calls. |
@@ -920,7 +932,9 @@ is part of the `while` condition and not an early `return`.
 | The question takes too long | `Agent::Run::Deadline` | `:timed_out` once `deadline` (75 s by default) has passed, checked before each step; no further model call or tool runs. Not kept in a conversation's history. |
 | A tool returns a huge result | `Agent::Run::ResultCap`, with `ToolResult#capped` | Cut at 12,000 bytes (`Agent::Run::ResultCap::MAX_RESULT_BYTES`, not configurable yet), with a note telling the model it is partial; the loop continues. |
 | The provider is busy (429, 529) | `Agent::Run::BusyRetry` | Asked again up to twice (`Agent::Run::BusyRetry::MAX_RETRIES`), after the wait the server asked for, or 1 then 2 seconds; only if the pause ends before the deadline. Otherwise, as below. The story shows one model call, with the time of every try. |
-| The adapter raises (network, rate limit) | `narrate` in `Agent::Run` records it and re-raises | The story ends `:error` with the message and is recorded; the caller gets the exception. |
+| The provider fails (network, server, bad key, busy after the retries) | The adapter turns the SDK's error into a `Providers::Error`; `Agent::Run::ProviderFailure` ends the question | `:provider_error`, with `failure` and `retryable?`; no tool runs after it, and it is not kept in a conversation's history. The story tells the provider's message. The loop does not ask again on its own beyond `BusyRetry`: see [Exercises](#exercises). |
+| The model call times out | Same | `:timed_out`, as when the deadline passes. |
+| Our own code raises (a bug, a missing method, missing configuration) | Nobody, on purpose | The exception reaches the caller; the story ends `:error` and is recorded first. |
 | A recorder raises | `Agent#ask` | A warning; the answer is returned anyway. |
 
 ### Limits of the deadline
@@ -931,8 +945,8 @@ is part of the `while` condition and not an early `return`.
 - **The deadline is measured by our clock.** A model call is given the time
   left as its timeout, but the SDK gives up on its own schedule, so a call
   can run a little past the deadline before it fails. A call the SDK gives
-  up on raises its timeout error: that question ends `:error`, not
-  `:timed_out`, like any other failed model call.
+  up on raises its timeout error, which the adapter turns into
+  `Providers::Timeout`: that question ends `:timed_out` too.
 
 ### Design decisions worth discussing
 
@@ -1055,6 +1069,10 @@ Ways to learn more by changing the code:
    the finished story. What would the record behind it need?
 7. Keep a conversation across HTTP requests in Rails. `messages` holds
    `ToolCall` and `ToolResult` objects: how would you store and rebuild them?
+8. Retry at the question level: when a question ends `:provider_error` and
+   `result.retryable?`, ask it again later, in a job, with a backoff. The
+   loop never does this itself; only `BusyRetry` asks again, within one
+   question's deadline.
 
 ## Requirements
 
