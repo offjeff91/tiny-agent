@@ -20,7 +20,7 @@ module TinyAgent
             wait = e.retry_after || FIRST_PAUSE * 2**retries
             raise if retries == MAX_RETRIES || wait >= time_left
             retries += 1
-            pause.call(wait)
+            clock.sleep(wait)
             retry
           end
         end

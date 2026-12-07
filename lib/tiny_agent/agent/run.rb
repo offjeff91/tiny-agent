@@ -18,8 +18,8 @@ module TinyAgent
     # The run has no telling in it either. lib/tiny_agent/storytelling.rb,
     # the script, tells storytelling that call is the story and send_message
     # and run_tool its steps; from there each run tells a story, readable as
-    # story once call has started. clock and pause are for tests: anything
-    # with call returning the current Time, and anything with call(seconds).
+    # story once call has started. clock is Clock, or a fake one in tests:
+    # call returns the current Time, sleep(seconds) waits.
     class Run
       # Read from the bottom up: the last one prepended runs first.
       prepend Deadline     # 75 s for the whole question; each model call gets the time left
@@ -31,12 +31,11 @@ module TinyAgent
       # is done) and the number of model calls.
       attr_reader :messages, :turns
 
-      def initialize(question, llm:, toolbox:, limits: Limits.new, history: [], clock: -> { Time.now }, pause: ->(seconds) { sleep(seconds) })
+      def initialize(question, llm:, toolbox:, limits: Limits.new, history: [], clock: Clock)
         @llm = llm
         @toolbox = toolbox
         @limits = limits
         @clock = clock
-        @pause = pause
         @question = question
         @history_size = history.size
         @messages = history + [{role: :user, text: question}]
@@ -56,7 +55,7 @@ module TinyAgent
 
       private
 
-      attr_reader :llm, :toolbox, :limits, :clock, :pause
+      attr_reader :llm, :toolbox, :limits, :clock
 
       # Before each model call: where a limit checks whether to go on.
       def ask_model = send_message

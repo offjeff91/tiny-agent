@@ -1,5 +1,6 @@
 require_relative "tiny_agent/version"
 require_relative "tiny_agent/usage"
+require_relative "tiny_agent/clock"
 require_relative "tiny_agent/response"
 require_relative "tiny_agent/tools/tool_call"
 require_relative "tiny_agent/tools/tool_result"
