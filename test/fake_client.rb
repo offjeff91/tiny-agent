@@ -1,6 +1,7 @@
 # Stands in for ::Anthropic::Client in the Anthropic adapter tests. It answers
 # messages.create with the replies of a script, in order, and records every
-# request it receives.
+# request it receives. An exception in the script is raised instead of
+# answered, like the SDK raises an error for a failed request.
 class FakeClient
   Response = Struct.new(:stop_reason, :content, :usage)
   Usage = Struct.new(:input_tokens, :output_tokens)
@@ -24,7 +25,19 @@ class FakeClient
   def create(**request)
     # The agent keeps appending to the same array, so store a copy of it.
     @requests << request.merge(messages: request[:messages].dup)
-    @responses.shift or raise ScriptExhausted, "no scripted response for call #{@requests.size}"
+    response = @responses.shift or raise ScriptExhausted, "no scripted response for call #{@requests.size}"
+    response.is_a?(Exception) ? raise(response) : response
+  end
+
+  # Like ::Anthropic::Errors::APIStatusError: a status and the response headers.
+  class StatusError < StandardError
+    attr_reader :status, :headers
+
+    def initialize(status, headers = {})
+      super("status #{status}")
+      @status = status
+      @headers = headers
+    end
   end
 
   def self.text(text, stop_reason: :end_turn)

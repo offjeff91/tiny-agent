@@ -9,6 +9,8 @@ module TinyAgent
     # Inside this class, Anthropic means this adapter; the SDK is ::Anthropic.
     class Anthropic
       STOPS = {end_turn: :done, tool_use: :tool_use, max_tokens: :truncated, refusal: :refused}
+      # 429, too many requests, and 529, overloaded: worth asking again.
+      BUSY = [429, 529]
       MISSING_KEY = "ANTHROPIC_API_KEY is not set: export it or pass api_key: to the anthropic provider"
 
       # api_key defaults to ENV["ANTHROPIC_API_KEY"]; without either, building
@@ -26,11 +28,14 @@ module TinyAgent
       # attempt, and it retries twice by default, each attempt with the whole
       # timeout again; so with a timeout the retries are turned off, and the
       # call cannot outlast the time left. Without one, the SDK keeps its own
-      # settings.
+      # settings. A 429 or 529 is raised as Busy, for the run to ask again.
       def chat(messages:, tools:, timeout: nil)
         request = {model:, max_tokens:, tools:, messages: messages.map { |message| to_api(message) }}
         request[:request_options] = {timeout:, max_retries: 0} if timeout
         from_api(client.messages.create(**request))
+      rescue => e
+        raise unless e.respond_to?(:status) && BUSY.include?(e.status)
+        raise Busy.new(e.message, retry_after: retry_after(e))
       end
 
       private
@@ -42,6 +47,12 @@ module TinyAgent
         api_key ||= ENV["ANTHROPIC_API_KEY"]
         raise MissingApiKey, MISSING_KEY if api_key.to_s.strip.empty?
         ::Anthropic::Client.new(api_key:)
+      end
+
+      # The retry-after header, in seconds, when the server sent one.
+      def retry_after(error)
+        headers = error.respond_to?(:headers) ? error.headers : nil
+        Float(headers["retry-after"], exception: false) if headers
       end
 
       def require_sdk

@@ -29,6 +29,26 @@ class AnthropicProviderTest < Minitest::Test
     refute @sdk.requests.first.key?(:request_options)
   end
 
+  def test_a_429_is_busy_with_the_wait_the_server_asked_for
+    error = assert_raises(TinyAgent::Providers::Busy) do
+      provider_with(FakeClient::StatusError.new(429, {"retry-after" => "2"})).chat(messages: [], tools: [])
+    end
+    assert_equal 2.0, error.retry_after
+  end
+
+  def test_a_529_is_busy_with_no_wait_asked_for
+    error = assert_raises(TinyAgent::Providers::Busy) do
+      provider_with(FakeClient::StatusError.new(529)).chat(messages: [], tools: [])
+    end
+    assert_nil error.retry_after
+  end
+
+  def test_other_errors_are_raised_as_they_are
+    assert_raises(FakeClient::StatusError) do
+      provider_with(FakeClient::StatusError.new(500)).chat(messages: [], tools: [])
+    end
+  end
+
   def test_max_tokens_defaults_to_16_000
     @sdk = FakeClient.new(FakeClient.text("Hi"))
     TinyAgent::Providers::Anthropic.new(model: "test-model", client: @sdk).chat(messages: [], tools: [])
