@@ -67,6 +67,14 @@ class ConfigurationTest < Minitest::Test
     assert_empty llm.requests
   end
 
+  def test_every_agent_saves_its_proposals_in_the_configured_store
+    store = TinyAgent::Proposals::Memory.new
+    TinyAgent.configure(llm: FakeLLM.new, proposals: store)
+
+    assert_same store, TinyAgent.agent.proposals
+    assert_same TinyAgent.agent.proposals, TinyAgent.agent.proposals
+  end
+
   def test_the_agent_offers_every_tool_in_the_tools_module
     Object.const_set(:Tools, TestTools)
     llm = FakeLLM.new(FakeLLM.text("Hello"))

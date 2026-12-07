@@ -1,13 +1,15 @@
 module TinyAgent
   # keep: true makes a chat: each question goes after the earlier ones.
-  # Only a question that ends :ok enters that history.
+  # Only a question that ends :ok enters that history, and only its
+  # proposals are saved, in proposals, for Confirmation to take.
   class Agent
-    attr_reader :history, :setup
+    attr_reader :history, :setup, :proposals
 
     # limits: max_calls:, deadline:.
-    def initialize(llm:, toolbox: Toolbox.new([]), keep: false, **limits)
+    def initialize(llm:, toolbox: Toolbox.new([]), keep: false, proposals: Proposals::Memory.new, **limits)
       @setup = Run::Setup.new(llm:, toolbox:, limits: Limits.new(**limits))
       @keep = keep
+      @proposals = proposals
       @history = History.new
     end
 
@@ -19,6 +21,7 @@ module TinyAgent
     def ask(question, owner: nil)
       question_run = run(question, history:, owner:)
       result = question_run.call
+      result.proposals.each { |proposal| proposals.save(proposal) }
       @history = question_run.history if keep && result.status == :ok
       result
     end

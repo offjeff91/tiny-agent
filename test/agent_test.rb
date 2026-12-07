@@ -112,6 +112,17 @@ class AgentTest < Minitest::Test
     assert_equal [user("Hi"), answer("Hello")], agent.messages
   end
 
+  def test_ask_saves_the_proposals_of_a_complete_answer_for_their_owner
+    store = TinyAgent::Proposals::Memory.new
+    llm = FakeLLM.new(FakeLLM.tool_use(FakeLLM.call("toolu_1", "delete_note", {id: 1})), FakeLLM.text("Proposed."))
+    agent = TinyAgent::Agent.new(llm:, toolbox: TinyAgent::Toolbox.new([WriteTools::DeleteNote.new]), proposals: store)
+
+    proposal = agent.ask("Delete note 1", owner: "ana").proposals.first
+
+    assert_equal "ana", proposal.owner
+    assert_equal proposal, store.take(proposal.id, owner: "ana")
+  end
+
   def test_keep_after_a_turn_limit_goes_on_from_the_last_good_answer
     agent = agent_with(FakeLLM.text("Hello"), *endless_tool_calls(1), keep: true, max_calls: 1)
 
