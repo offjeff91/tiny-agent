@@ -103,9 +103,9 @@ Without that require, the agent answers the same and tells nothing: no
 | `api_key` | `ENV["ANTHROPIC_API_KEY"]` | the Anthropic adapter | The API key. Blank counts as missing. |
 | `model` | none, required | the Anthropic adapter | The model id sent with every request. |
 | `max_tokens` | `16_000` | the Anthropic adapter | The most tokens one reply may use. A reply that hits it ends the question as `:truncated`. |
-| `max_calls` | `6` | `Agent::Run` | The most model calls for one question. A question that needs more ends as `:turn_limit`. |
-| tool result size | `12_000` bytes | `Agent::Run` | The most bytes of one tool result sent to the model; a longer one is cut and ends with `[cut: showing the first 12000 of N bytes]`. The constant `Agent::Run::MAX_RESULT_BYTES`, not configurable yet. |
-| `deadline` | `75` | `Agent::Run` | The seconds one question may take in all: every model call and tool run together. Each model call gets the time left as its timeout; with none left, the question ends as `:timed_out`. See [Limits of the deadline](#limits-of-the-deadline). |
+| `max_calls` | `6` | `Agent::Run::TurnLimit` | The most model calls for one question. A question that needs more ends as `:turn_limit`. |
+| tool result size | `12_000` bytes | `Agent::Run::ResultCap` | The most bytes of one tool result sent to the model; a longer one is cut and ends with `[cut: showing the first 12000 of N bytes]`. The constant `Agent::Run::ResultCap::MAX_RESULT_BYTES`, not configurable yet. |
+| `deadline` | `75` | `Agent::Run::Deadline` | The seconds one question may take in all: every model call and tool run together. Each model call gets the time left as its timeout; with none left, the question ends as `:timed_out`. See [Limits of the deadline](#limits-of-the-deadline). |
 | `llm` | none | `TinyAgent.configure` | An adapter already built, used instead of `provider`. Meant for tests. Only `max_calls`, `deadline` and `pricing` may go with it. |
 | `pricing` | none | `Usage#cost` | What you pay per million input and output tokens, keyed like `Usage`: `input_tokens`, `output_tokens`. Without it, stories have no cost. |
 | `log` (Storytelling) | `false` | `Recorders::Log` | `true` writes the [story](#seeing-what-happened) of each question to `logger`. |
@@ -724,7 +724,8 @@ Read the files in this order; each builds on the previous ones.
 | `lib/tiny_agent/tools/tool.rb` | An abstract base class. A tool defines `name`, `description`, `input_schema` and `call(input)`; the base turns failures into error results. |
 | `lib/tiny_agent/tools/missing_tool.rb` | The Null Object pattern: what the toolbox returns for a tool name the model made up. |
 | `lib/tiny_agent/tools/toolbox.rb` | Finding a tool by name, and discovering every tool in a module by reflection. |
-| `lib/tiny_agent/agent/run.rb` | **The loop.** One run per question: call the model, run tools, record history and the story, repeat. |
+| `lib/tiny_agent/agent/run.rb` | **The loop.** One run per question: call the model, run tools, record history, repeat. |
+| `lib/tiny_agent/agent/run/` | **The limits**, one module each, prepended to the loop: `deadline.rb`, `busy_retry.rb`, `turn_limit.rb`, `result_cap.rb`. |
 | `lib/tiny_agent/result.rb` | Why the loop stopped, as a status the caller can act on. |
 | `lib/tiny_agent/agent.rb` | The configuration: adapter, tools, limits, and whether questions share a history. Builds a run per question and hands its story to the recorders. |
 | `lib/tiny_agent/usage.rb` | Tokens as the provider reports them in each `Response`. |
@@ -753,23 +754,52 @@ ask(question)
        └─ the script: the story hears how it ended, then is published
 ```
 
-The loop itself is a few lines in `Agent::Run#call`, with no telling
-in it:
+The loop itself is a few lines in `Agent::Run#call`, with no limit and
+no telling in it:
 
 ```ruby
 def call
-  @ends_at = clock.call + @deadline
-  return timed_out if time_left <= 0
-  response = send_message
-  while expecting_tool?(response) && turns < max_calls
-    return timed_out if time_left <= 0
-    add_tool_turn(response, response.tool_calls.map { |call| run_tool(call) })
-    return timed_out if time_left <= 0
-    response = send_message
+  catch(:stop) do
+    response = ask_model
+    while expecting_tool?(response)
+      add_tool_turn(response, run_tools(response))
+      response = ask_model
+    end
+    conclude(response)
   end
-  conclude(response)
 end
 ```
+
+Each limit is a module of its own in `lib/tiny_agent/agent/run/`,
+prepended to `Run`. It wraps one of the loop's methods, does its part and
+calls `super`; to end the question it calls `stop(status)`:
+
+```ruby
+class Run
+  # Read from the bottom up: the last one prepended runs first.
+  prepend Deadline     # 75 s for the whole question; each model call gets the time left
+  prepend BusyRetry    # a busy model is asked again, within the deadline
+  prepend TurnLimit    # max_calls model calls at most
+  prepend ResultCap    # each tool result cut to 12,000 bytes
+end
+
+module TurnLimit
+  def run_tools(response)
+    stop(:turn_limit) if turns >= max_calls
+    super
+  end
+end
+```
+
+| Module | Wraps | Does |
+|---|---|---|
+| `Run::Deadline` | `call`, `ask_model`, `run_tools`, `chat_options` | Starts the clock; ends `:timed_out` before a step with no time left; sends the time left as each call's `timeout`. |
+| `Run::BusyRetry` | `chat` | Asks a busy model again (`Providers::Busy`), up to twice, within the deadline. |
+| `Run::TurnLimit` | `run_tools` | Ends `:turn_limit` when the model still wants tools after `max_calls` calls. |
+| `Run::ResultCap` | `run_tool` | Cuts each tool result with `ToolResult#capped`. |
+
+`Run.ancestors` shows them, in the order they run. A new limit is a new
+module and one `prepend` line; the loop does not change.
 
 The telling is in one script, `lib/tiny_agent/storytelling.rb`, and its
 words in `lib/tiny_agent/storytelling.en.yml`, found by its name next to
@@ -847,10 +877,10 @@ is part of the `while` condition and not an early `return`.
 | A tool subclass forgot to define `call` | Nobody, on purpose | `NotImplementedError` is not a `StandardError`, so it is not rescued and fails loudly. |
 | The reply was cut off by the token limit | `Result.from` | `:truncated`, with the partial text. No tools run. |
 | The model refused | `Result.from` | `:refused`. |
-| The model keeps asking for tools | `Agent::Run` | `:turn_limit` after `max_calls` calls (6 by default). |
-| The question takes too long | `Agent::Run` | `:timed_out` once `deadline` (75 s by default) has passed, checked before each step; no further model call or tool runs. Not kept in a conversation's history. |
-| A tool returns a huge result | `Agent::Run`, with `ToolResult#capped` | Cut at 12,000 bytes (`Agent::Run::MAX_RESULT_BYTES`, not configurable yet), with a note telling the model it is partial; the loop continues. |
-| The provider is busy (429, 529) | `Agent::Run#send_message` | Asked again up to twice (`Agent::Run::MAX_RETRIES`), after the wait the server asked for, or 1 then 2 seconds; only if the pause ends before the deadline. Otherwise, as below. The story shows one model call, with the time of every try. |
+| The model keeps asking for tools | `Agent::Run::TurnLimit` | `:turn_limit` after `max_calls` calls (6 by default). |
+| The question takes too long | `Agent::Run::Deadline` | `:timed_out` once `deadline` (75 s by default) has passed, checked before each step; no further model call or tool runs. Not kept in a conversation's history. |
+| A tool returns a huge result | `Agent::Run::ResultCap`, with `ToolResult#capped` | Cut at 12,000 bytes (`Agent::Run::ResultCap::MAX_RESULT_BYTES`, not configurable yet), with a note telling the model it is partial; the loop continues. |
+| The provider is busy (429, 529) | `Agent::Run::BusyRetry` | Asked again up to twice (`Agent::Run::BusyRetry::MAX_RETRIES`), after the wait the server asked for, or 1 then 2 seconds; only if the pause ends before the deadline. Otherwise, as below. The story shows one model call, with the time of every try. |
 | The adapter raises (network, rate limit) | `narrate` in `Agent::Run` records it and re-raises | The story ends `:error` with the message and is recorded; the caller gets the exception. |
 | A recorder raises | `Agent#ask` | A warning; the answer is returned anyway. |
 

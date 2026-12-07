@@ -11,33 +11,21 @@ module TinyAgent
     # history is the messages of earlier questions, when the agent is a
     # conversation; the run copies it, so it never changes the caller's array.
     #
-    # The run has no telling in it. lib/tiny_agent/storytelling.rb, the
-    # script, tells storytelling that call is the story and send_message and
-    # run_tool its steps; from there each run tells a story, readable as
-    # story once call has started. clock is for tests: anything with call
-    # returning the current Time.
+    # The class itself is only the loop. Each limit is a module of its own,
+    # in run/, prepended below: it wraps one of the loop's methods and calls
+    # super. A limit that ends the question calls stop with its Result.
     #
-    # deadline is the seconds the whole question may take, counted from call:
-    # every model call and tool run together. Each model call is given the
-    # time left as its timeout; with none left, the question ends :timed_out
-    # before the next step. A slow tool is not stopped: the time is checked
-    # only between steps.
-    #
-    # A model call the adapter answers with Providers::Busy (too many
-    # requests, overloaded) is asked again, up to MAX_RETRIES times, after a
-    # pause: the wait the provider asked for, or 1, then 2 seconds. A pause
-    # that would not end before the deadline is not taken: the error goes
-    # on. pause is for tests, like clock: anything with call(seconds).
+    # The run has no telling in it either. lib/tiny_agent/storytelling.rb,
+    # the script, tells storytelling that call is the story and send_message
+    # and run_tool its steps; from there each run tells a story, readable as
+    # story once call has started. clock and pause are for tests: anything
+    # with call returning the current Time, and anything with call(seconds).
     class Run
-      # The most bytes of one tool result sent to the model. Every result is
-      # sent again on each later call of the question, so its size is paid
-      # for more than once.
-      MAX_RESULT_BYTES = 12_000
-
-      # How many times a busy model call is asked again, and the first pause
-      # in seconds when the provider asks for none; it doubles each time.
-      MAX_RETRIES = 2
-      FIRST_PAUSE = 1
+      # Read from the bottom up: the last one prepended runs first.
+      prepend Deadline     # 75 s for the whole question; each model call gets the time left
+      prepend BusyRetry    # a busy model is asked again, within the deadline
+      prepend TurnLimit    # max_calls model calls at most
+      prepend ResultCap    # each tool result cut to 12,000 bytes
 
       # The history of this question (with the model's final answer once it
       # is done) and the number of model calls.
@@ -57,48 +45,41 @@ module TinyAgent
       end
 
       def call
-        @ends_at = clock.call + @deadline
-        return timed_out if time_left <= 0
-        response = send_message
-        while expecting_tool?(response) && turns < max_calls
-          return timed_out if time_left <= 0
-          add_tool_turn(response, response.tool_calls.map { |call| run_tool(call) })
-          return timed_out if time_left <= 0
-          response = send_message
+        catch(:stop) do
+          response = ask_model
+          while expecting_tool?(response)
+            add_tool_turn(response, run_tools(response))
+            response = ask_model
+          end
+          conclude(response)
         end
-        conclude(response)
       end
 
       private
 
-      attr_reader :llm, :toolbox, :max_calls, :clock, :pause
+      attr_reader :llm, :toolbox, :max_calls, :deadline, :clock, :pause
+
+      # Before each model call: where a limit checks whether to go on.
+      def ask_model = send_message
 
       def send_message
         @turns += 1
-        retries = 0
-        begin
-          llm.chat(messages:, tools: toolbox.definitions, timeout: time_left)
-        rescue Providers::Busy => e
-          wait = e.retry_after || FIRST_PAUSE * 2**retries
-          raise if retries == MAX_RETRIES || wait >= time_left
-          retries += 1
-          pause.call(wait)
-          retry
-        end
+        chat
       end
 
-      # Seconds until the deadline; zero or less once it has passed.
-      def time_left = @ends_at - clock.call
+      # One request to the model; a limit adds options or asks again.
+      def chat = llm.chat(messages:, tools: toolbox.definitions, **chat_options)
 
-      def timed_out = Result.new(status: :timed_out, text: "")
+      def chat_options = {}
 
-      def run_tool(call)
-        toolbox.find(call.name).result_for(call).capped(MAX_RESULT_BYTES)
-      end
+      def run_tools(response) = response.tool_calls.map { |call| run_tool(call) }
 
-      # Why the loop stopped. A model that still wants tools hit max_calls.
+      def run_tool(call) = toolbox.find(call.name).result_for(call)
+
+      # Ends the question here, with this result.
+      def stop(status) = throw(:stop, Result.new(status:, text: ""))
+
       def conclude(response)
-        return Result.new(status: :turn_limit, text: "") if expecting_tool?(response)
         add_answer(response) if response.stop == :done
         Result.from(response)
       end
