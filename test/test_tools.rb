@@ -48,7 +48,11 @@ module TestTools
       raise "kaboom"
     end
   end
+end
 
+# Small tools that write, kept apart so TestTools stays the read-only set
+# the older tests offer the model.
+module WriteTools
   # Deletes a note of its owner's. owners maps each note id to its owner,
   # and can change between a proposal and its confirmation.
   class DeleteNote < TinyAgent::Tool

@@ -43,8 +43,8 @@ class ToolboxTest < Minitest::Test
   end
 
   def write_toolbox
-    @note = TestTools::DeleteNote.new
-    @undeclared = TestTools::Undeclared.new
+    @note = WriteTools::DeleteNote.new
+    @undeclared = WriteTools::Undeclared.new
     TinyAgent::Toolbox.new([@echo, @note, @undeclared])
   end
 

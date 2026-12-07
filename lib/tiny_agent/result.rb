@@ -1,7 +1,13 @@
 module TinyAgent
   # What ask returns. status is :ok, or the reason there is no complete answer.
   # failure is the kind of provider failure that ended it, if one did.
-  Result = Struct.new(:status, :text, :failure) do
+  # proposals are the writes the model proposed, given only with :ok, when
+  # the user has read the answer that explains them.
+  Result = Struct.new(:status, :text, :failure, :proposals) do
+    def initialize(status:, text:, failure: nil, proposals: [])
+      super
+    end
+
     def self.from(response)
       case response.stop
       when :done then new(status: :ok, text: response.text)

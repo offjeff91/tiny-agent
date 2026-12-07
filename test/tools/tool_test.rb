@@ -39,12 +39,12 @@ class ToolTest < Minitest::Test
   end
 
   def test_a_tool_that_says_nothing_writes
-    refute TestTools::Undeclared.new.read_only?
+    refute WriteTools::Undeclared.new.read_only?
   end
 
   def test_permitted_keeps_only_the_names_in_the_schema
     input = {id: 1, user_id: 99, admin: true}
 
-    assert_equal({id: 1}, TestTools::DeleteNote.new.permitted(input))
+    assert_equal({id: 1}, WriteTools::DeleteNote.new.permitted(input))
   end
 end

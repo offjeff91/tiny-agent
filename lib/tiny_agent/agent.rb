@@ -11,12 +11,13 @@ module TinyAgent
       @history = History.new
     end
 
-    def run(question, history: History.new) = Run.new(question, setup:, history:)
+    def run(question, history: History.new, owner: nil) = Run.new(question, setup:, history:, owner:)
 
     def messages = history.to_a
 
-    def ask(question)
-      question_run = run(question, history:)
+    # owner: who the question is asked for, such as the signed-in user's id.
+    def ask(question, owner: nil)
+      question_run = run(question, history:, owner:)
       result = question_run.call
       @history = question_run.history if keep && result.status == :ok
       result

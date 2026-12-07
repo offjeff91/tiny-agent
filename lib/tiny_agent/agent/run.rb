@@ -15,9 +15,12 @@ module TinyAgent
 
       attr_reader :history, :turns
 
-      def initialize(question, setup:, history: History.new)
+      # owner is who the question is asked for, given by the app, never by the model.
+      def initialize(question, setup:, history: History.new, owner: nil)
         @setup = setup
         @question = question
+        @owner = owner
+        @proposals = []
         @history_size = history.size
         @history = history.ask(question)
         @turns = 0
@@ -29,7 +32,9 @@ module TinyAgent
         catch(:stop) do
           response = ask_model
           while response.tool_use?
-            @history = history.tool_turn(response, run_tools(response).results)
+            turn = run_tools(response)
+            turn.proposals.each { |proposal| proposed(proposal) }
+            @history = history.tool_turn(response, turn.results)
             response = ask_model
           end
           conclude(response)
@@ -47,13 +52,19 @@ module TinyAgent
 
       def chat(**options) = llm.chat(messages:, tools: toolbox.definitions, **options)
 
-      def run_tools(response) = toolbox.run_all(response.tool_calls)
+      def run_tools(response) = toolbox.run_all(response.tool_calls, owner: @owner)
+
+      def proposed(proposal)
+        @proposals << proposal
+        proposal
+      end
 
       def stop(status, **fields) = throw(:stop, Result.new(status:, text: "", **fields))
 
       def conclude(response)
-        @history = history.answer(response) if response.stop == :done
-        Result.from(response)
+        return Result.from(response) unless response.stop == :done
+        @history = history.answer(response)
+        Result.from(response).tap { |result| result.proposals = @proposals }
       end
     end
   end

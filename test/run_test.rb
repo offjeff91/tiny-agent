@@ -203,6 +203,52 @@ class RunTest < Minitest::Test
     assert_raises(NoMethodError) { run.call }
   end
 
+  def write_run(*responses, max_calls: 6)
+    @note = WriteTools::DeleteNote.new
+    @toolbox = TinyAgent::Toolbox.new([@echo, @note])
+    @llm = FakeLLM.new(*responses)
+    TinyAgent::Agent::Run.new("Hi", setup: setup_for(@llm, max_calls:), owner: "ana")
+  end
+
+  def test_a_write_the_model_asks_for_is_proposed_and_does_not_run
+    run = write_run(FakeLLM.tool_use(FakeLLM.call("toolu_1", "delete_note", {id: 1})), FakeLLM.text("I proposed it."))
+
+    result = run.call
+
+    assert_empty @note.deleted
+    assert_equal :ok, result.status
+    assert_equal ["delete_note"], result.proposals.map(&:tool)
+    assert_match(/Nothing has changed yet/, sent_on(2).last.results.first.content)
+  end
+
+  def test_a_read_and_a_write_in_one_response_answer_in_one_message
+    calls = [FakeLLM.call("toolu_1", "echo", {word: "a"}), FakeLLM.call("toolu_2", "delete_note", {id: 1})]
+    run = write_run(FakeLLM.tool_use(*calls), FakeLLM.text("Done"))
+
+    run.call
+
+    assert_equal [{word: "a"}], @echo.inputs
+    assert_empty @note.deleted
+    assert_equal ["toolu_1", "toolu_2"], sent_on(2).last.results.map(&:tool_call_id)
+  end
+
+  def test_a_question_without_a_complete_answer_gives_no_proposals
+    responses = Array.new(3) { |i| FakeLLM.tool_use(FakeLLM.call("toolu_#{i}", "delete_note", {id: 1})) }
+
+    result = write_run(*responses, max_calls: 2).call
+
+    assert_equal :turn_limit, result.status
+    assert_empty result.proposals
+  end
+
+  def test_the_story_tells_a_proposal_apart_from_a_tool_that_ran
+    run = write_run(FakeLLM.tool_use(FakeLLM.call("toolu_1", "delete_note", {id: 1})), FakeLLM.text("Done"))
+    run.call
+
+    assert_includes run.story, %(Proposed delete_note {"id":1}: nothing runs until the user confirms.)
+    refute_includes run.story, "Ran delete_note"
+  end
+
   def test_answers_every_tool_call_of_one_response_in_one_message
     run_with(
       FakeLLM.tool_use(FakeLLM.call("toolu_1", "echo", {word: "a"}), FakeLLM.call("toolu_2", "echo", {word: "b"})),
