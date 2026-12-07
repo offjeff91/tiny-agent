@@ -12,7 +12,7 @@ class ConfigurationTest < Minitest::Test
     # Builds a real SDK client with a dummy key; nothing is sent.
     TinyAgent.configure(provider: "anthropic", model: "test-model", max_tokens: 100, api_key: "test-key")
 
-    assert_instance_of TinyAgent::Providers::Anthropic, TinyAgent.agent.send(:llm)
+    assert_instance_of TinyAgent::Providers::Anthropic, TinyAgent.agent.setup.llm
   end
 
   def test_a_key_the_adapter_does_not_take_is_rejected

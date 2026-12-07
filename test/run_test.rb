@@ -13,7 +13,11 @@ class RunTest < Minitest::Test
   def run_with(*responses, history: [], max_calls: 6, deadline: 75, clock: FakeClock.new, &on_call)
     @llm = FakeLLM.new(*responses, &on_call)
     @clock = clock
-    TinyAgent::Agent::Run.new("Hi", llm: @llm, toolbox: @toolbox, limits: TinyAgent::Agent::Limits.new(max_calls:, deadline:), history:, clock:)
+    TinyAgent::Agent::Run.new("Hi", setup: setup_for(@llm, max_calls:, deadline:, clock:), history:)
+  end
+
+  def setup_for(llm, clock: FakeClock.new, **limits)
+    TinyAgent::Agent::Run::Setup.new(llm:, toolbox: @toolbox, limits: TinyAgent::Agent::Limits.new(**limits), clock:)
   end
 
   # A clock that stands still, and a run whose every model call takes
@@ -272,7 +276,7 @@ class RunTest < Minitest::Test
   def test_a_model_call_that_raises_is_recorded_and_raised_again
     llm = Object.new
     def llm.chat(**) = raise(IOError, "connection reset")
-    run = TinyAgent::Agent::Run.new("Hi", llm:, toolbox: @toolbox, clock: FakeClock.new)
+    run = TinyAgent::Agent::Run.new("Hi", setup: setup_for(llm))
 
     heard = Storytelling.listen { assert_raises(IOError) { run.call } }
     assert_equal [run.story.told], heard
