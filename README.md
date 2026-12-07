@@ -714,10 +714,10 @@ Read the files in this order; each builds on the previous ones.
 
 | File | What it teaches |
 |---|---|
-| `lib/tiny_agent/response.rb` | The gem's own vocabulary: `Response`, `ToolCall`, `ToolResult`. Nothing else in the loop knows a provider's format. |
-| `lib/tiny_agent/tool.rb` | An abstract base class. A tool defines `name`, `description`, `input_schema` and `call(input)`; the base turns failures into error results. |
-| `lib/tiny_agent/missing_tool.rb` | The Null Object pattern: what the toolbox returns for a tool name the model made up. |
-| `lib/tiny_agent/toolbox.rb` | Finding a tool by name, and discovering every tool in a module by reflection. |
+| `lib/tiny_agent/response.rb` | The gem's own vocabulary: `Response`, with `ToolCall` and `ToolResult` in `tools/`. Nothing else in the loop knows a provider's format. |
+| `lib/tiny_agent/tools/tool.rb` | An abstract base class. A tool defines `name`, `description`, `input_schema` and `call(input)`; the base turns failures into error results. |
+| `lib/tiny_agent/tools/missing_tool.rb` | The Null Object pattern: what the toolbox returns for a tool name the model made up. |
+| `lib/tiny_agent/tools/toolbox.rb` | Finding a tool by name, and discovering every tool in a module by reflection. |
 | `lib/tiny_agent/agent/run.rb` | **The loop.** One run per question: call the model, run tools, record history and the story, repeat. |
 | `lib/tiny_agent/result.rb` | Why the loop stopped, as a status the caller can act on. |
 | `lib/tiny_agent/agent.rb` | The configuration: adapter, tools, limits, and whether questions share a history. Builds a run per question and hands its story to the recorders. |
