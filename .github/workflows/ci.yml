@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        ruby: ["3.2", "3.3", "3.4"]
+    steps:
+      # The Gemfile reads storytelling from ../storytelling, so both
+      # repositories are checked out side by side in the workspace.
+      - uses: actions/checkout@v4
+        with:
+          path: tiny-agent
+      - uses: actions/checkout@v4
+        with:
+          repository: offjeff91/storytelling
+          path: storytelling
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: ${{ matrix.ruby }}
+          bundler-cache: true
+          working-directory: tiny-agent
+      - run: bundle exec rake test
+        working-directory: tiny-agent
+      - run: bundle exec standardrb
+        working-directory: tiny-agent

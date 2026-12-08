@@ -2,12 +2,13 @@
 
 A small LLM agent loop in plain Ruby, written to be read.
 
-The library is about 720 lines of Ruby: some 600 for the agent, 105 for
-the Rails tool generator, and a 12-line script,
-`lib/tiny_agent/storytelling/run.rb`, with 37 lines of YAML in `run.en.yml`
-beside it, for everything it tells about each question. The telling is built on
-[storytelling](https://github.com/offjeff91/storytelling), a gem of about
-1,600 lines written next to it. Most of both was written with an AI coding
+The library is about 1,050 lines of Ruby: some 920 for the agent, 105 for
+the Rails tool generator, and 24 for telling what each question did. Of those,
+a 14-line script, `lib/tiny_agent/storytelling/run.rb`, with 46 lines of YAML
+in `run.en.yml` beside it, tells everything about each question. The telling
+is built on [storytelling](https://github.com/offjeff91/storytelling), a gem
+of about 1,600 lines written next to it. Lines are counted with `wc -l` over
+the `.rb` files under each gem's `lib/`, blank lines and comments included. Most of both was written with an AI coding
 agent: see [How it was built](#how-it-was-built). It is meant for
 learning how an agent works inside: how the loop decides to keep going, how
 tool calls travel between the model and your code, and where a provider
@@ -84,7 +85,7 @@ TinyAgent.configure(
 ```
 
 Telling what each question did is separate, and optional: it lives in
-`lib/tiny_agent/storytelling/run.rb`, the only file that uses the storytelling
+`lib/tiny_agent/storytelling/`, the only files that use the storytelling
 gem, and loads only when you require it:
 
 ```ruby
@@ -725,7 +726,7 @@ written, `--force` overwrites, `--skip` keeps existing files, and
 ## A Rails app in one file
 
 [`examples/rails_app.rb`](examples/rails_app.rb) is the smallest Rails app
-that uses the gem, in under 50 lines: one tool, one route, one controller
+that uses the gem, in 54 lines: one tool, one route, one controller
 action and the configuration with its defaults. It installs its own gems
 with `bundler/inline`, so it needs no Gemfile.
 
@@ -1167,12 +1168,12 @@ the history that shows the change.
 In two parts, and the difference matters if you are judging the code or
 its author:
 
-- **By hand, as lessons.** The first commits, up to
-  [`e0a94ff`](https://github.com/offjeff91/tiny-agent/tree/e0a94ff), are
-  one 119-line file that I typed line by line to learn the loop: call the
+- **By hand, as lessons.** The first version was one 119-line file that I
+  typed line by line to learn the loop. It is not in this repository's
+  history, which starts after it. It did this: call the
   model, loop while `stop_reason` is `tool_use`, answer every tool call,
   cap a question at 6 model calls, turn tool failures into error results.
-- **With an AI coding agent.** Everything after that commit was written
+- **With an AI coding agent.** Everything in this history was written
   with Claude Code on 4 December 2026, with me directing: the split into
   files, the provider adapter, configuration, the Rails pieces, the tool
   generator, the telling, the tests and this README. The commit history
