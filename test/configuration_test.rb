@@ -59,6 +59,18 @@ class ConfigurationTest < Minitest::Test
     assert_equal 1, llm.requests.size
   end
 
+  def test_max_result_bytes_reaches_the_agent
+    TinyAgent.configure(llm: FakeLLM.new, max_result_bytes: 100)
+
+    assert_equal 100, TinyAgent.agent.setup.limits.max_result_bytes
+  end
+
+  def test_max_result_bytes_defaults_to_12_000
+    TinyAgent.configure(llm: FakeLLM.new)
+
+    assert_equal 12_000, TinyAgent.agent.setup.limits.max_result_bytes
+  end
+
   def test_deadline_reaches_the_agent
     llm = FakeLLM.new(FakeLLM.text("Hello"))
     TinyAgent.configure(llm:, deadline: 0)

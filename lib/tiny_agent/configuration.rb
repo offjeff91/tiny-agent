@@ -7,7 +7,7 @@ module TinyAgent
   # Once, at boot. Keys the gem does not know go to the adapter, which
   # rejects a typo. llm: is an adapter already built, for tests. proposals:
   # is where proposals wait for confirmation (see Proposals).
-  def self.configure(provider: nil, llm: nil, max_calls: 6, deadline: 75, pricing: nil, proposals: Proposals::Memory.new, **provider_options)
+  def self.configure(provider: nil, llm: nil, max_calls: 6, deadline: 75, max_result_bytes: 12_000, pricing: nil, proposals: Proposals::Memory.new, **provider_options)
     if llm
       ignored = provider_options.keys
       ignored.unshift(:provider) if provider
@@ -15,7 +15,7 @@ module TinyAgent
     end
 
     @llm = llm || Providers.build(provider, **provider_options)
-    @limits = {max_calls:, deadline:}
+    @limits = {max_calls:, deadline:, max_result_bytes:}
     @pricing = pricing
     @proposals = proposals
   end

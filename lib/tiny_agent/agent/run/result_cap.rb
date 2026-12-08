@@ -3,11 +3,9 @@ module TinyAgent
     class Run
       # Every result is resent on each later call, so its size is paid again.
       module ResultCap
-        MAX_RESULT_BYTES = 12_000
-
         private
 
-        def run_tools(response) = super.capped(MAX_RESULT_BYTES)
+        def run_tools(response) = super.capped(limits.max_result_bytes)
       end
     end
   end

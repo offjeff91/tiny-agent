@@ -5,7 +5,7 @@ module TinyAgent
   class Agent
     attr_reader :history, :setup, :proposals
 
-    # limits: max_calls:, deadline:.
+    # limits: max_calls:, deadline:, max_result_bytes:.
     def initialize(llm:, toolbox: Toolbox.new([]), keep: false, proposals: Proposals::Memory.new, **limits)
       @setup = Run::Setup.new(llm:, toolbox:, limits: Limits.new(**limits))
       @keep = keep
